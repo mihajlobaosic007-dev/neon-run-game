@@ -1,0 +1,129 @@
+/* NEON RUN – zvuk: sve je sintetisano u pregledaču (bez audio fajlova).
+   Muzika ima slojeve koji se pale po intenzitetu: meni → trka → brza trka → boss. */
+'use strict';
+(function (N) {
+  const A = N.Audio = { ready: false, level: 0, world: 0, playing: false };
+  let ac, master, mus, sfx, duck, verb, dly, noise, timer = null, next = 0, step = 0, beatT = 0, beatLen = .5, muffle;
+  const set = () => N.Save.data.settings, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  /* Pravi se tek na prvi dodir – pregledači pre toga ne dozvoljavaju zvuk */
+  A.unlock = () => {
+    if (!ac) {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      try { ac = new C({ latencyHint: 'interactive' }); } catch (e) { console.warn('[audio] nije dostupan:', e.message); return; }
+      const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(ac.destination);
+      master = ac.createGain(); master.connect(comp); sfx = ac.createGain(); sfx.connect(master); mus = ac.createGain(); muffle = ac.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 18000; mus.connect(muffle); muffle.connect(master); duck = ac.createGain(); duck.connect(mus);
+      const len = ac.sampleRate * 1.5, ir = ac.createBuffer(2, len, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); } verb = ac.createConvolver(); verb.buffer = ir; const vg = ac.createGain(); vg.gain.value = .22; verb.connect(vg); vg.connect(master);
+      dly = ac.createDelay(1); const fb = ac.createGain(); fb.gain.value = .36; const dl = ac.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2600; dly.connect(dl); dl.connect(fb); fb.connect(dly); const dg = ac.createGain(); dg.gain.value = .3; dl.connect(dg); dg.connect(duck);
+      noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      A.ready = true; A.volumes();
+    }
+    if (ac.state !== 'running' && !document.hidden) ac.resume().then(() => { if (!A.playing) A.start(); }).catch(e => console.warn('[audio]', e.message)); else if (!A.playing) A.start();
+  };
+  A.volumes = () => { if (!ac) return; const s = set(), t = ac.currentTime; master.gain.setTargetAtTime(s.mute ? 0 : s.master, t, .03); mus.gain.setTargetAtTime(s.music * .62, t, .05); sfx.gain.setTargetAtTime(s.sfx * .9, t, .03); };
+  A.sleep = off => { if (!ac) return; if (off) { ac.suspend().catch(e => console.warn('[audio]', e.message)); } else A.unlock(); };
+  A.state = () => (ac ? ac.state : 'none');
+
+  /* ── Osnovni glasovi ── */
+  function tone(t, f, d, v, type = 'sine', o = {}) {
+    const q = ac.createOscillator(), g = ac.createGain(); q.type = type; q.frequency.setValueAtTime(f, t); if (o.to) q.frequency.exponentialRampToValueAtTime(Math.max(20, o.to), t + (o.tt || d)); if (o.det) q.detune.value = o.det;
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + (o.a || .004)); g.gain.exponentialRampToValueAtTime(.0001, t + d); let out = q;
+    if (o.lp) { const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = o.q || 1; l.frequency.setValueAtTime(o.lp, t); if (o.lpTo) l.frequency.exponentialRampToValueAtTime(o.lpTo, t + (o.lpT || d)); q.connect(l); out = l; }
+    out.connect(g); g.connect(o.out || sfx); if (o.verb) g.connect(verb); if (o.dly) g.connect(dly); q.start(t); q.stop(t + d + .03);
+  }
+  function hiss(t, d, v, f, o = {}) {
+    const s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; l.type = o.type || 'bandpass'; l.Q.value = o.q || 1; l.frequency.setValueAtTime(f, t); if (o.to) l.frequency.exponentialRampToValueAtTime(o.to, t + d);
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + (o.a || .004)); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(l); l.connect(g); g.connect(o.out || sfx); if (o.verb) g.connect(verb); s.start(t, Math.random() * .8); s.stop(t + d + .03);
+  }
+  const arp = (t, notes, gap, d, v, type, o) => notes.forEach((n, i) => tone(t + i * gap, mtof(n), d, v, type, o));
+
+  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  const SFX = {
+    tap: t => { tone(t, 900, .05, .12, 'triangle', { to: 1300 }); },
+    back: t => { tone(t, 700, .07, .12, 'triangle', { to: 420 }); },
+    deny: t => { tone(t, 190, .12, .16, 'square', { lp: 900 }); tone(t + .09, 150, .14, .16, 'square', { lp: 800 }); },
+    toggle: t => { tone(t, 1200, .04, .1, 'sine'); },
+    start: t => { hiss(t, .7, .22, 300, { to: 5200, q: .8, a: .3 }); arp(t, [57, 64, 69, 76], .07, .35, .13, 'sawtooth', { lp: 2600, dly: 1 }); tone(t + .3, 60, .5, .5, 'sine', { to: 38 }); },
+    count: t => tone(t, 660, .12, .2, 'triangle'),
+    lane: t => { hiss(t, .1, .13, 1500, { to: 3600, q: 1.3 }); },
+    edge: t => tone(t, 130, .07, .12, 'triangle'),
+    jump: t => { tone(t, 260, .2, .16, 'triangle', { to: 640 }); hiss(t, .14, .07, 900, { to: 2600 }); },
+    slide: t => { hiss(t, .32, .16, 2600, { to: 500, q: .9 }); },
+    land: t => { tone(t, 120, .09, .22, 'sine', { to: 55 }); hiss(t, .05, .06, 700); },
+    slam: t => { tone(t, 150, .22, .45, 'sine', { to: 36 }); hiss(t, .16, .18, 500, { verb: 1 }); },
+    coin: (t, k) => { const n = 81 + PENTA[Math.min(k || 0, 10)]; tone(t, mtof(n), .09, .085, 'sine'); tone(t + .045, mtof(n + 7), .13, .075, 'triangle'); },
+    gem: t => arp(t, [84, 88, 91, 96], .045, .2, .11, 'triangle', { verb: 1 }),
+    cell: t => { tone(t, 330, .22, .2, 'sawtooth', { to: 880, lp: 2400 }); tone(t + .1, 1320, .16, .1, 'sine'); },
+    clock: t => arp(t, [79, 86], .08, .16, .15, 'square', { lp: 3200 }),
+    core: t => { tone(t, 220, .3, .22, 'sawtooth', { to: 1500, lp: 3600 }); hiss(t + .1, .3, .12, 1800, { to: 6000 }); },
+    power: t => { arp(t, [60, 67, 72, 79, 84], .05, .3, .13, 'sawtooth', { lp: 3400, dly: 1 }); hiss(t, .4, .08, 800, { to: 6000 }); },
+    powerEnd: t => tone(t, 520, .22, .1, 'triangle', { to: 240 }),
+    shield: t => { tone(t, 1400, .4, .16, 'sine', { to: 300, verb: 1 }); hiss(t, .3, .2, 3000, { to: 600, verb: 1 }); },
+    slow: t => tone(t, 700, .8, .18, 'sine', { to: 110, verb: 1 }),
+    freeze: t => { arp(t, [96, 91, 88, 84], .05, .4, .08, 'sine', { verb: 1 }); hiss(t, .6, .12, 6000, { q: 3, verb: 1 }); },
+    dash: t => { hiss(t, .5, .3, 400, { to: 5000, q: .8, verb: 1 }); tone(t, 90, .45, .3, 'sawtooth', { to: 420, lp: 1600 }); },
+    dashReady: t => arp(t, [76, 83, 88], .06, .18, .1, 'triangle', { dly: 1 }),
+    near: t => { hiss(t, .22, .24, 900, { to: 4200, q: 2 }); tone(t + .04, 740, .16, .12, 'triangle', { to: 1180 }); },
+    perfect: t => arp(t, [83, 90], .05, .16, .11, 'triangle', { dly: 1 }),
+    combo: (t, m) => arp(t, [64 + m * 2, 68 + m * 2, 71 + m * 2, 76 + m * 2], .045, .22, .12, 'sawtooth', { lp: 3000 + m * 400, dly: 1 }),
+    comboLost: t => tone(t, 420, .3, .13, 'sawtooth', { to: 130, lp: 1300 }),
+    smash: t => { hiss(t, .3, .32, 1800, { to: 260, verb: 1 }); tone(t, 170, .22, .34, 'square', { to: 48, lp: 900 }); },
+    hurt: t => { hiss(t, .35, .4, 1300, { to: 180, verb: 1 }); tone(t, 220, .4, .34, 'sawtooth', { to: 50, lp: 1300 }); },
+    death: t => { hiss(t, .9, .5, 2400, { to: 90, verb: 1 }); tone(t, 260, 1, .4, 'sawtooth', { to: 30, lp: 1500, lpTo: 120, verb: 1 }); tone(t, 90, .7, .6, 'sine', { to: 28 }); },
+    over: t => arp(t, [64, 60, 57, 52], .16, .6, .14, 'triangle', { verb: 1 }),
+    beam: t => { tone(t, 1500, .4, .18, 'sawtooth', { to: 160, lp: 3600 }); hiss(t, .35, .22, 3200, { to: 700 }); },
+    fire: t => tone(t, 620, .2, .1, 'square', { to: 170, lp: 1800 }),
+    boss: t => { for (let i = 0; i < 3; i++) { tone(t + i * .48, 233, .36, .17, 'sawtooth', { lp: 1300 }); tone(t + i * .48, 247, .36, .17, 'sawtooth', { lp: 1300 }); } tone(t, 46, 1.5, .5, 'sine', { a: .2 }); },
+    bossHit: t => { tone(t, 330, .3, .3, 'square', { to: 60, lp: 1800 }); hiss(t, .25, .3, 1500, { to: 300, verb: 1 }); },
+    bossWin: t => { hiss(t, 1.3, .5, 2200, { to: 70, verb: 1 }); tone(t, 110, 1.1, .6, 'sine', { to: 26 }); arp(t + .35, [60, 64, 67, 72, 76, 79], .08, .5, .14, 'sawtooth', { lp: 3400, dly: 1 }); },
+    event: t => arp(t, [69, 73, 76, 81], .07, .3, .13, 'square', { lp: 2600, dly: 1 }),
+    world: t => { hiss(t, 1.2, .26, 220, { to: 6000, q: .7, a: .4, verb: 1 }); arp(t + .15, [57, 64, 69, 73, 76, 81], .06, .8, .1, 'sawtooth', { lp: 2800, verb: 1 }); },
+    tick: t => tone(t, 1000, .06, .2, 'square', { lp: 3000 }),
+    alarm: t => { tone(t, 880, .12, .16, 'square', { lp: 2200 }); tone(t + .16, 660, .14, .16, 'square', { lp: 2200 }); },
+    roll: t => tone(t, 1500 + Math.random() * 300, .025, .045, 'sine'),
+    reward: t => arp(t, [72, 76, 79, 84], .06, .3, .13, 'triangle', { verb: 1 }),
+    level: t => { arp(t, [60, 64, 67, 72, 76, 79, 84], .07, .5, .13, 'sawtooth', { lp: 3600, dly: 1 }); tone(t + .5, 130.8, 1, .25, 'sawtooth', { lp: 900, verb: 1 }); },
+    ach: t => arp(t, [67, 74, 79, 83, 86], .065, .4, .12, 'triangle', { verb: 1, dly: 1 }),
+    unlock: t => { hiss(t, .8, .2, 400, { to: 8000, a: .5 }); arp(t + .45, [65, 69, 72, 77, 81, 84], .06, .8, .14, 'sawtooth', { lp: 4000, verb: 1 }); tone(t + .45, 65, .7, .5, 'sine', { to: 40 }); },
+    buy: t => { arp(t, [88, 93], .06, .16, .12, 'sine'); arp(t + .14, [72, 79, 84], .05, .3, .11, 'triangle', { verb: 1 }); }
+  };
+  const last = {}; // isti zvuk ne sme da se slaže sam na sebe
+  A.play = (n, x) => { if (!A.ready || ac.state !== 'running' || set().mute) return; const t = ac.currentTime + .001; if (t - (last[n] || 0) < (n === 'coin' ? .028 : .05)) return; last[n] = t; SFX[n](t, x); };
+  A.names = Object.keys(SFX);
+
+  /* ── Muzika ── akordi po svetu: [pomeraj od osnove, tip] */
+  const m3 = [0, 3, 7, 12], M3 = [0, 4, 7, 12], s2 = [0, 2, 7, 12];
+  const PROG = [[[0, m3], [-4, M3], [3, M3], [-2, M3]], [[0, m3], [0, m3], [1, M3], [-2, m3]], [[0, m3], [1, M3], [0, m3], [-4, M3]], [[0, m3], [5, m3], [-4, M3], [-2, M3]], [[0, s2], [3, M3], [5, s2], [-2, M3]], [[0, M3], [4, m3], [-3, m3], [5, M3]]];
+  const ARP = [[0, 2, 1, 3, 2, 1, 3, 2], [0, 0, 3, 0, 1, 0, 2, 1], [0, 1, 0, 2, 0, 3, 0, 1], [0, 2, 3, 2, 1, 3, 2, 1], [0, 1, 2, 3, 0, 1, 3, 2], [3, 1, 2, 0, 3, 2, 1, 2]];
+  function sched() {
+    if (!A.playing || !ac || ac.state !== 'running') return;
+    if (next < ac.currentTime - .3) next = ac.currentTime + .05; // posle pauze ne nadoknađuje zaostalo
+    while (next < ac.currentTime + .14) { note(next); const bpm = N.WORLDS[A.world].music.bpm * (A.level >= 3 ? 1.09 : A.level >= 2 ? 1.04 : A.level === 0 ? .82 : 1); beatLen = 60 / bpm; next += beatLen / 4; step = (step + 1) % 128; }
+  }
+  function note(t) {
+    const w = A.world, L = A.level, M = N.WORLDS[w].music, s = step % 16, bar = Math.floor(step / 16) % 4, [off, ch] = PROG[w][bar], root = M.root + off, out = duck, long = Math.floor(step / 64);
+    if (s % 4 === 0) beatT = t;
+    if (s === 0) ch.slice(0, 3).forEach((k, i) => [-7, 7].forEach(d => tone(t, mtof(root + 12 + k), beatLen * 4.1, L ? .026 : .038, 'sawtooth', { a: beatLen * .9, lp: 420 + L * 260, lpTo: 900 + L * 420, lpT: beatLen * 2.4, det: d + i, out, verb: 1 })));
+    if (L >= 1) {
+      if ((L < 3 && s % 4 === 0) || (L >= 3 && (s % 4 === 0 || s === 14))) { tone(t, 145, .24, .5, 'sine', { to: 42, tt: .09, out: mus }); duck.gain.cancelScheduledValues(t); duck.gain.setValueAtTime(.45, t); duck.gain.linearRampToValueAtTime(1, t + beatLen * .7); }
+      const bs = [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1][(s + w * 3) % 16]; if (bs && s % 4) tone(t, mtof(root - 12 + (s === 14 ? 12 : 0)), beatLen * .3, .23, w % 2 ? 'square' : 'sawtooth', { lp: 300 + L * 230, lpTo: 130, q: 5, out });
+      if (s === 4 || s === 12) { hiss(t, .16, .17, 1900, { out: mus, q: .6, verb: 1 }); tone(t, 210, .1, .12, 'triangle', { to: 120, out: mus }); }
+      if (s % 2 === 0 || L >= 2) hiss(t, s % 4 === 2 ? .09 : .03, s % 4 === 2 ? .07 : .035, 8500, { type: 'highpass', out: mus });
+    }
+    const ar = ARP[w][(s >> (L >= 2 ? 0 : 1)) % 8]; if (L >= 2 || s % 2 === 0) if (!(L === 0 && (s % 4 || long))) tone(t, mtof(root + 24 + ch[ar]), beatLen * .32, L === 0 ? .045 : .052, w === 1 || w === 4 ? 'square' : 'sawtooth', { lp: 1100 + L * 650 + 500 * Math.sin(step * .098), out, q: 3, dly: 1 });
+    if (L >= 2 && long === 1 && s % 4 === 0 && (s + bar) % 3 !== 1) tone(t, mtof(root + 36 + ch[(bar + s / 4) % 3]), beatLen * 1.1, .05, 'triangle', { out, dly: 1, verb: 1, a: .02 });
+    if (L >= 3 && s % 8 === 0) tone(t, mtof(root - 12 + (s ? 1 : 0)), beatLen * 1.7, .11, 'sawtooth', { lp: 700, q: 4, out });
+  }
+  A.start = () => { if (!ac || A.playing) return; A.playing = true; next = ac.currentTime + .08; step = 0; timer = setInterval(sched, 40); };
+  A.stop = () => { A.playing = false; clearInterval(timer); };
+  A.mood = (level, world) => { if (world !== undefined) A.world = world; A.level = level; };
+  A.muffle = on => { if (ac) muffle.frequency.setTargetAtTime(on ? 650 : 18000, ac.currentTime, .12); };
+  A.beat = () => (A.playing && ac && ac.state === 'running' && set().music > 0 && !set().mute ? Math.max(0, 1 - (ac.currentTime - beatT) / (beatLen * .8)) * (A.level ? .5 : .2) : 0);
+
+  /* ── Povezivanje sa događajima igre ── */
+  A.bind = () => {
+    const on = (e, n) => N.on(e, x => A.play(typeof n === 'function' ? n(x) : n, x));
+    on('start', 'start'); on('lane', 'lane'); on('edge', 'edge'); on('jump', 'jump'); on('slide', 'slide'); on('land', v => (v > 18 ? 'slam' : 'land')); on('near', 'near'); on('perfect', 'perfect'); on('combo', 'combo'); on('comboLost', 'comboLost'); on('smash', 'smash'); on('hurt', 'hurt'); on('death', 'death'); on('bounce', 'edge'); on('dash', 'dash'); on('dashReady', 'dashReady'); on('dashNo', 'edge'); on('powerEnd', 'powerEnd'); on('event', 'event'); on('overdrive', 'event'); on('tick', 'tick'); on('lowFuel', 'alarm'); on('timeUp', 'over'); on('beamFire', 'beam'); on('bossStart', 'boss'); on('bossHit', 'bossHit'); on('land3d', 'slam');
+    N.on('coin', (c, k) => A.play('coin', k)); N.on('item', id => A.play(id)); N.on('power', id => { A.play('power'); if (id === 'slow' || id === 'freeze') A.play(id); }); N.on('shieldHit', () => A.play('shield')); N.on('world', (w, first) => { A.world = w; if (!first) A.play('world'); }); N.on('bossFire', o => { if (o.lane === 1 || o.k === 'X') A.play('fire'); }); N.on('bossEnd', e => A.play(e.win ? 'bossWin' : 'event')); N.on('eventEnd', e => A.play(e.ok ? 'reward' : 'comboLost'));
+  };
+})(window.NR);

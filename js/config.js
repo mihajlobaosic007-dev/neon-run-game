@@ -1,0 +1,10 @@
+/* NEON RUN – podešavanja servera
+   apiKey: Web API ključ iz Firebase konzole (Project settings → General).
+   To NIJE tajna, ali dok je prazan, igra šalje rezultate bez proverenog identiteta.
+   Uputstvo korak po korak: README.md → "Rang lista". */
+'use strict';
+window.NR = window.NR || {};
+window.NR.CONFIG = {
+  firebaseUrl: 'https://neon-run-f3c89-default-rtdb.europe-west1.firebasedatabase.app',
+  firebaseApiKey: ''
+};

@@ -1,0 +1,40 @@
+# NEON RUN
+
+Besplatna 3D trka za telefon i računar. Nema instalacije, alata ni biblioteka: sve su obični fajlovi.
+
+## Pokretanje
+
+- **Na računaru:** dvaput klikni na `index.html`.
+- **Na internetu:** otpremi ceo folder (osim `tests` i `legacy`) na bilo koji hosting za obične sajtove. Koristi adresu sa `https://`; tada igra može da se doda na početni ekran i radi bez interneta.
+- Ako je stara verzija već na nekoj adresi, stavi novu na **istu adresu**. Napredak igrača vezan je za adresu i prenosi se sam.
+
+## Rang lista: šta treba da uradiš u Firebase konzoli
+
+Lista radi i bez ovoga, ali **dok ne uradiš ove korake, bilo ko može da menja ili briše rezultate u bazi**.
+
+1. Otvori Firebase konzolu i svoj projekat `neon-run-f3c89`.
+2. **Authentication → Sign-in method → Anonymous → Enable.** Igrači se ne registruju; svako u pozadini dobija svoj identitet.
+3. **Project settings → General → Web API Key.** Kopiraj ga u `js/config.js` između navodnika kod `firebaseApiKey`. Taj ključ nije tajna, sme da bude u igri.
+4. Otpremi izmenjenu igru i proveri da rezultat stiže na listu.
+5. **Realtime Database → Rules.** Sačuvaj stara pravila negde sa strane, pa nalepi sadržaj fajla `firebase.rules.json` i klikni Publish.
+
+Redosled je važan: ako pravila objaviš pre koraka 2–4, novi rezultati se odbijaju dok ih ne završiš. Ništa se ne gubi, igra ih čuva i šalje kasnije.
+
+Šta pravila rade: svako menja samo svoj red, rezultat može samo da raste, mora da bude moguć za dužinu trke, a stari rezultati se samo čitaju. Šta ne mogu: vešt varalica i dalje može da pošalje izmišljen, ali moguć rezultat. Za to bi bio potreban server koji ponavlja celu trku.
+
+## Gde je šta
+
+| Fajl | Šta sadrži |
+|---|---|
+| `js/data.js` | svetovi, skinovi, cene, misije, dostignuća, režimi, nagrade |
+| `js/game.js`, `js/track.js` | pravila igre i pravljenje staze |
+| `js/save.js`, `js/progress.js` | čuvanje, nivoi, novčići, misije |
+| `js/gl.js`, `js/shaders.js`, `js/world.js`, `js/entities.js`, `js/runner.js`, `js/fx.js`, `js/view.js` | slika |
+| `js/audio.js` | muzika i efekti (prave se uživo, nema zvučnih fajlova) |
+| `js/ui.js`, `js/hud.js`, `css/style.css` | ekrani i izgled |
+| `js/leaderboard.js` | rang lista |
+| `legacy/index-original.html` | tvoja stara verzija, netaknuta |
+
+## Testovi (za programera)
+
+`node tests/progress.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js` (treba Chrome i puppeteer-core). Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.

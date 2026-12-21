@@ -1,0 +1,58 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "leaderboard": {
+      "free": { ".read": true, ".indexOn": ["score"] },
+      "paid": { ".read": true, ".indexOn": ["score"] },
+      "v2": {
+        "all": {
+          ".read": true,
+          ".indexOn": ["score"],
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists()",
+            ".validate": "newData.hasChildren(['name','score','dur','per','ts']) && newData.child('per').val() === 0 && (!data.exists() || newData.child('score').val() >= data.child('score').val())",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>&\"'\\/]/)" },
+            "score": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && newData.val() <= 20000 + newData.parent().child('dur').val() * 900" },
+            "dur": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 3 && newData.val() <= 14400" },
+            "per": { ".validate": "newData.isNumber()" },
+            "ts": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "week": {
+          "$per": {
+            ".read": true,
+            ".indexOn": ["score"],
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && newData.exists()",
+              ".validate": "newData.hasChildren(['name','score','dur','per','ts']) && $per === '' + newData.child('per').val() && newData.child('per').val() * 7 - 3 <= now / 86400000 && (newData.child('per').val() + 1) * 7 - 3 > now / 86400000 - 0.01 && (!data.exists() || newData.child('score').val() > data.child('score').val())",
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>&\"'\\/]/)" },
+              "score": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && newData.val() <= 20000 + newData.parent().child('dur').val() * 900" },
+              "dur": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 3 && newData.val() <= 14400" },
+              "per": { ".validate": "newData.isNumber()" },
+              "ts": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "$kind": {
+          "$per": {
+            ".read": "$kind === 'day' || $kind === 'daily'",
+            ".indexOn": ["score"],
+            "$uid": {
+              ".write": "($kind === 'day' || $kind === 'daily') && auth != null && auth.uid === $uid && newData.exists()",
+              ".validate": "newData.hasChildren(['name','score','dur','per','ts']) && $per === '' + newData.child('per').val() && newData.child('per').val() <= now / 86400000 && newData.child('per').val() + 1 > now / 86400000 - 0.01 && (!data.exists() || newData.child('score').val() > data.child('score').val())",
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>&\"'\\/]/)" },
+              "score": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && newData.val() <= 20000 + newData.parent().child('dur').val() * 900" },
+              "dur": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 3 && newData.val() <= 14400" },
+              "per": { ".validate": "newData.isNumber()" },
+              "ts": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}
