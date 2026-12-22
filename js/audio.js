@@ -78,6 +78,17 @@
     bossWin: t => { hiss(t, 1.3, .5, 2200, { to: 70, verb: 1 }); tone(t, 110, 1.1, .6, 'sine', { to: 26 }); arp(t + .35, [60, 64, 67, 72, 76, 79], .08, .5, .14, 'sawtooth', { lp: 3400, dly: 1 }); },
     event: t => arp(t, [69, 73, 76, 81], .07, .3, .13, 'square', { lp: 2600, dly: 1 }),
     world: t => { hiss(t, 1.2, .26, 220, { to: 6000, q: .7, a: .4, verb: 1 }); arp(t + .15, [57, 64, 69, 73, 76, 81], .06, .8, .1, 'sawtooth', { lp: 2800, verb: 1 }); },
+    chStart: t => { tone(t, 98, .7, .4, 'sawtooth', { lp: 900, verb: 1 }); arp(t + .1, [62, 69, 74], .09, .3, .14, 'square', { lp: 2600, dly: 1 }); },
+    chItem: t => { arp(t, [76, 83, 88, 95], .045, .26, .14, 'triangle', { dly: 1 }); tone(t, 220, .3, .18, 'sawtooth', { to: 880, lp: 2600 }); },
+    chPlate: t => arp(t, [79, 86], .05, .18, .14, 'triangle', { dly: 1 }),
+    chShow: t => arp(t, [72, 76, 79, 83], .09, .3, .1, 'sine', { verb: 1 }),
+    chFail: t => { tone(t, 300, .5, .3, 'sawtooth', { to: 70, lp: 1200 }); hiss(t, .4, .26, 1400, { to: 200, verb: 1 }); },
+    chWin: t => { arp(t, [64, 71, 76, 80, 83, 88], .06, .45, .14, 'sawtooth', { lp: 3600, dly: 1 }); hiss(t, .7, .14, 600, { to: 7000, verb: 1 }); },
+    respawn: t => { hiss(t, .5, .2, 6000, { to: 500, q: 1.4 }); arp(t + .1, [69, 76, 81], .06, .25, .12, 'triangle', { verb: 1 }); },
+    robot: t => { for (let i = 0; i < 3; i++) tone(t + i * .3, 62, .25, .6, 'sine', { to: 30 }); tone(t + .2, 180, .9, .22, 'sawtooth', { to: 65, lp: 1100, verb: 1 }); },
+    stomp: t => { tone(t, 70, .16, .34, 'sine', { to: 32 }); hiss(t, .07, .05, 300); },
+    finish: t => { arp(t, [60, 64, 67, 72, 76, 79, 84, 88], .075, .7, .15, 'sawtooth', { lp: 4200, verb: 1 }); tone(t + .5, 65, 1, .5, 'sine', { to: 40 }); hiss(t, 1.2, .2, 400, { to: 8000, a: .5, verb: 1 }); },
+    fly: t => { hiss(t, 1.2, .3, 300, { to: 5200, q: .8, a: .3, verb: 1 }); tone(t, 110, .9, .22, 'sawtooth', { to: 440, lp: 1900 }); },
     tick: t => tone(t, 1000, .06, .2, 'square', { lp: 3000 }),
     alarm: t => { tone(t, 880, .12, .16, 'square', { lp: 2200 }); tone(t + .16, 660, .14, .16, 'square', { lp: 2200 }); },
     roll: t => tone(t, 1500 + Math.random() * 300, .025, .045, 'sine'),
@@ -93,8 +104,8 @@
 
   /* ── Muzika ── akordi po svetu: [pomeraj od osnove, tip] */
   const m3 = [0, 3, 7, 12], M3 = [0, 4, 7, 12], s2 = [0, 2, 7, 12];
-  const PROG = [[[0, m3], [-4, M3], [3, M3], [-2, M3]], [[0, m3], [0, m3], [1, M3], [-2, m3]], [[0, m3], [1, M3], [0, m3], [-4, M3]], [[0, m3], [5, m3], [-4, M3], [-2, M3]], [[0, s2], [3, M3], [5, s2], [-2, M3]], [[0, M3], [4, m3], [-3, m3], [5, M3]]];
-  const ARP = [[0, 2, 1, 3, 2, 1, 3, 2], [0, 0, 3, 0, 1, 0, 2, 1], [0, 1, 0, 2, 0, 3, 0, 1], [0, 2, 3, 2, 1, 3, 2, 1], [0, 1, 2, 3, 0, 1, 3, 2], [3, 1, 2, 0, 3, 2, 1, 2]];
+  const PROG = [[[0, m3], [-4, M3], [3, M3], [-2, M3]], [[0, m3], [0, m3], [1, M3], [-2, m3]], [[0, m3], [1, M3], [0, m3], [-4, M3]], [[0, m3], [5, m3], [-4, M3], [-2, M3]], [[0, s2], [3, M3], [5, s2], [-2, M3]], [[0, M3], [4, m3], [-3, m3], [5, M3]], [[0, m3], [1, M3], [-2, m3], [0, m3]], [[0, M3], [2, M3], [-3, m3], [-1, m3]]];
+  const ARP = [[0, 2, 1, 3, 2, 1, 3, 2], [0, 0, 3, 0, 1, 0, 2, 1], [0, 1, 0, 2, 0, 3, 0, 1], [0, 2, 3, 2, 1, 3, 2, 1], [0, 1, 2, 3, 0, 1, 3, 2], [3, 1, 2, 0, 3, 2, 1, 2], [0, 0, 1, 0, 0, 2, 0, 3], [3, 2, 3, 1, 2, 3, 0, 2]];
   function sched() {
     if (!A.playing || !ac || ac.state !== 'running') return;
     if (next < ac.currentTime - .3) next = ac.currentTime + .05; // posle pauze ne nadoknađuje zaostalo
@@ -124,6 +135,6 @@
   A.bind = () => {
     const on = (e, n) => N.on(e, x => A.play(typeof n === 'function' ? n(x) : n, x));
     on('start', 'start'); on('lane', 'lane'); on('edge', 'edge'); on('jump', 'jump'); on('slide', 'slide'); on('land', v => (v > 18 ? 'slam' : 'land')); on('near', 'near'); on('perfect', 'perfect'); on('combo', 'combo'); on('comboLost', 'comboLost'); on('smash', 'smash'); on('hurt', 'hurt'); on('death', 'death'); on('bounce', 'edge'); on('dash', 'dash'); on('dashReady', 'dashReady'); on('dashNo', 'edge'); on('powerEnd', 'powerEnd'); on('event', 'event'); on('overdrive', 'event'); on('tick', 'tick'); on('lowFuel', 'alarm'); on('timeUp', 'over'); on('beamFire', 'beam'); on('bossStart', 'boss'); on('bossHit', 'bossHit'); on('land3d', 'slam');
-    N.on('coin', (c, k) => A.play('coin', k)); N.on('item', id => A.play(id)); N.on('power', id => { A.play('power'); if (id === 'slow' || id === 'freeze') A.play(id); }); N.on('shieldHit', () => A.play('shield')); N.on('world', (w, first) => { A.world = w; if (!first) A.play('world'); }); N.on('bossFire', o => { if (o.lane === 1 || o.k === 'X') A.play('fire'); }); N.on('bossEnd', e => A.play(e.win ? 'bossWin' : 'event')); N.on('eventEnd', e => A.play(e.ok ? 'reward' : 'comboLost'));
+    N.on('coin', (c, k) => A.play('coin', k)); N.on('item', id => A.play(id)); N.on('power', id => { A.play('power'); if (id === 'slow' || id === 'freeze') A.play(id); }); N.on('shieldHit', () => A.play('shield')); N.on('world', (w, first) => { A.world = w; if (!first) A.play('world'); }); N.on('bossFire', o => { if (o.lane === 1 || o.k === 'X') A.play('fire'); }); N.on('bossEnd', e => A.play(e.win ? 'bossWin' : 'event')); N.on('eventEnd', e => A.play(e.ok ? 'reward' : 'comboLost')); N.on('chStart', c => A.play(c.id === 'chase' ? 'robot' : c.id === 'reactor' ? 'alarm' : 'chStart')); ['chItem', 'chPlate', 'chShow', 'chFail', 'chWin', 'respawn', 'finish', 'fly'].forEach(k => N.on(k, () => A.play(k)));
   };
 })(window.NR);

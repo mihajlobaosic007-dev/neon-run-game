@@ -24,6 +24,7 @@
       case 'lifeCoins': return s.lifeCoins;
       case 'level': return s.level;
       case 'worlds': return s.worlds.length;
+      case 'mapsSeen': return s.maps.seen.length;
       case 'skinsOwned': return s.skins.length;
       case 'modesPlayed': return Object.values(s.modes).filter(m => m.runs > 0).length;
       case 'achTiers': return Object.values(s.ach).reduce((a, b) => a + b, 0);
@@ -154,7 +155,7 @@
 
   /* ── Obračun trke ── */
   P.runCoins = run => Math.round(run.coins * N.MODES[run.mode].coinMul) + (run.bonusCoins || 0);
-  P.runXP = run => Math.round((run.dist / 14 + Math.sqrt(run.score) * 1.1 + run.bosses * 60 + run.events * 20 + run.perfects + run.near * 2) * N.MODES[run.mode].xpMul);
+  P.runXP = run => Math.round((run.dist / 14 + Math.sqrt(run.score) * 1.1 + run.bosses * 60 + run.events * 20 + (run.challenges || 0) * 25 + run.perfects + run.near * 2) * N.MODES[run.mode].xpMul);
   P.metric = run => Math.floor(run[N.MODES[run.mode].metric] || 0);
   // Ako se kartica zatvori usred trke, novčići se ne gube: čekaju u `pending`
   P.stash = run => { if (run.settled) return; D().pending = { coins: P.runCoins(run), xp: P.runXP(run) }; N.Save.write(); };
@@ -171,10 +172,13 @@
     const from = { level: s.level, xp: s.xp, need: N.xpNeed(s.level) };
     s.pending = null;
     const coins = P.addCoins(P.runCoins(run)), xp = P.runXP(run), ups = P.addXP(xp);
-    ['runs', 'time', 'dist', 'coins', 'dodged', 'jumps', 'slides', 'dashes', 'near', 'perfects', 'powers', 'bosses', 'bossSeen', 'events', 'dailyRuns'].forEach(k => { st[k] += Math.floor(run[k] || 0); });
+    ['runs', 'time', 'dist', 'coins', 'dodged', 'jumps', 'slides', 'dashes', 'near', 'perfects', 'powers', 'bosses', 'bossSeen', 'events', 'dailyRuns', 'challenges'].forEach(k => { st[k] += Math.floor(run[k] || 0); });
     st.totalScore += score;
     st.bestClean = Math.max(st.bestClean, Math.floor(run.cleanDist)); st.bestCombo = Math.max(st.bestCombo, run.combo); st.topSpeed = Math.max(st.topSpeed, Math.floor(run.topSpeed));
     run.worldsSeen.forEach(w => { if (!s.worlds.includes(w)) s.worlds.push(w); });
+    (run.mapsSeen || []).forEach(m => { if (!s.maps.seen.includes(m)) s.maps.seen.push(m); if (run.mode !== 'daily' && run.mode !== 'course') N.MapRotation.note(s.maps.recent, m); });
+    s.maps.ch = s.maps.ch.concat(run.chs || []).slice(-10);
+    let mapPrev = 0, mapRec = false; if (run.mode === 'course' && run.finished) { st.finishes++; mapPrev = s.maps.best[run.map] || 0; mapRec = score > mapPrev; s.maps.best[run.map] = Math.max(mapPrev, score); }
     // rekord; dnevni izazov se poredi samo sa istim danom
     let prev = md.best;
     if (run.mode === 'daily' && md.day !== run.day) { prev = 0; md.day = run.day; md.best = 0; md.score = 0; }
@@ -187,7 +191,7 @@
       if (m.prog > before) missions.push({ kind: k, m, before });
     }));
     const all = P.checkAll(); N.Save.write();
-    run.summary = { mode: run.mode, metric, prev, record, score, coins, xp, from, to: { level: s.level, xp: s.xp, need: N.xpNeed(s.level) }, ups: ups.concat(all.ups), ach: all.ach, skins: all.skins, missions };
+    run.summary = { mode: run.mode, metric, prev, record, score, coins, xp, from, mapPrev, mapRec, to: { level: s.level, xp: s.xp, need: N.xpNeed(s.level) }, ups: ups.concat(all.ups), ach: all.ach, skins: all.skins, missions };
     return run.summary;
   };
 })(window.NR);

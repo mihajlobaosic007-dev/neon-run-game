@@ -1,6 +1,6 @@
 /* NEON RUN – rad bez interneta. Uvek prvo mreža (nova verzija stiže odmah), keš samo kad mreže nema. */
-const CACHE = 'neon-run-2';
-const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon-192.png', ...['core', 'config', 'data', 'save', 'progress', 'track', 'game', 'shaders', 'gl', 'runner', 'world', 'entities', 'fx', 'view', 'audio', 'leaderboard', 'input', 'hud', 'ui', 'main'].map(f => `js/${f}.js`)];
+const CACHE = 'neon-run-3';
+const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon-192.png', ...['core', 'config', 'data', 'path', 'maps', 'save', 'progress', 'challenges', 'track', 'game', 'shaders', 'gl', 'runner', 'world', 'deck', 'entities', 'challenge-view', 'fx', 'view', 'audio', 'leaderboard', 'input', 'hud', 'ui', 'main'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('neon-run-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -69,11 +69,13 @@
   F.weather = (w, t, dt, dz, speed) => {
     const k = Math.floor(WX * R.q.parts * (reduced() ? .5 : 1)), W = N.WORLDS[w].id, st = N.clamp((speed - 12) / 22, 0, 1);
     for (let i = 0; i < k; i++) { const p = wx[i]; p.z -= dz; let vy = 0, vx = 0;
-      if (W === 'mega') vy = -17; else if (W === 'japan') { vy = -.9; vx = Math.sin(t + p.a) * .9; } else if (W === 'waste') { vy = .5 + p.s; vx = 2.4; } else if (W === 'quantum') vy = .9 + p.s * 1.6; else if (W === 'space') vy = Math.sin(t + p.a) * .1; else vy = -.3;
+      if (W === 'mega') vy = -17; else if (W === 'japan') { vy = -.9; vx = Math.sin(t + p.a) * .9; } else if (W === 'waste') { vy = .18 + p.s * .3; vx = Math.sin(t * .7 + p.a) * .8; } else if (W === 'volcano') { vy = 1.2 + p.s * 2; vx = Math.sin(t * 2 + p.a) * .9; } else if (W === 'frost') { vy = -2.2 - p.s * 2; vx = 1.7 + Math.sin(t + p.a) * .8; } else if (W === 'quantum') vy = .9 + p.s * 1.6; else if (W === 'space') vy = Math.sin(t + p.a) * .1; else vy = -.3;
       p.x += vx * dt; p.y += vy * dt; if (p.z < -6) { p.z += 46; p.x = rnd(-9, 9); } if (p.z > 42) p.z -= 46; if (p.y < 0) p.y += 11; if (p.y > 11) p.y -= 11; if (p.x > 9) p.x -= 18; if (p.x < -9) p.x += 18; if (Math.abs(p.x) < 1.2 && p.y < 5.5 && p.z < 3) continue;
       if (W === 'mega') R.put(R.ad, 'quad', p.x, p.y, p.z, .035, .9 + st * .4, 1, 0, [.45, .75, 1], .42, 1, 0);
       else if (W === 'japan') { const q = S().id().t(p.x, p.y, p.z).rx(t * 2 + p.a).ry(p.a); R.putM(R.op, 'octa', q.m, .15, .05, .2, [1, .55, .75], 1, .55); }
-      else if (W === 'waste') R.put(R.ad, 'quad', p.x, p.y, p.z, .1 + p.s * .14, .1 + p.s * .14, 1, 0, p.s > .5 ? [1, .45, .12] : [1, .8, .3], .9, 1, 1);
+      else if (W === 'waste') R.put(R.ad, 'quad', p.x, p.y, p.z, .09 + p.s * .12, .09 + p.s * .12, 1, 0, p.s > .7 ? [1, .8, .35] : [.45, 1, .55], .5 + .4 * Math.sin(t * 2 + p.a), 1, 1);
+      else if (W === 'volcano') R.put(R.ad, 'quad', p.x, p.y, p.z, .09 + p.s * .15, .09 + p.s * .15, 1, 0, p.s > .5 ? [1, .4, .08] : [1, .75, .2], .95, 1, 1);
+      else if (W === 'frost') R.put(R.ad, 'quad', p.x, p.y, p.z, .07 + p.s * .1, .07 + p.s * .1, 1, 0, [.85, .95, 1], .8, 1, 1);
       else if (W === 'quantum') R.put(R.op, 'box', p.x, p.y, p.z, .06 + p.s * .1, .06 + p.s * .1, .06, t + p.a, p.s > .5 ? [.5, 1, .9] : [.8, .55, 1], 1, 1.4);
       else R.put(R.ad, 'quad', p.x, p.y, p.z, .06, .06, 1, 0, [.7, .9, 1], .5, 1, 1);
     }

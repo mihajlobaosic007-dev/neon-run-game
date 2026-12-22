@@ -27,14 +27,19 @@ Redosled je važan: ako pravila objaviš pre koraka 2–4, novi rezultati se odb
 | Fajl | Šta sadrži |
 |---|---|
 | `js/data.js` | svetovi, skinovi, cene, misije, dostignuća, režimi, nagrade |
+| `js/maps.js` | 24 mape (3 po svetu) i pravilo kojim se smenjuju |
+| `js/path.js` | oblici staze u prostoru: krivine, petlje, usponi, spirale |
 | `js/game.js`, `js/track.js` | pravila igre i pravljenje staze |
+| `js/challenges.js`, `js/challenge-view.js` | 16 izazova: pravila i izgled |
+| `js/deck.js` | crtanje staze, rupa, račvanja, kapija i prelaza između svetova |
 | `js/save.js`, `js/progress.js` | čuvanje, nivoi, novčići, misije |
 | `js/gl.js`, `js/shaders.js`, `js/world.js`, `js/entities.js`, `js/runner.js`, `js/fx.js`, `js/view.js` | slika |
 | `js/audio.js` | muzika i efekti (prave se uživo, nema zvučnih fajlova) |
 | `js/ui.js`, `js/hud.js`, `css/style.css` | ekrani i izgled |
 | `js/leaderboard.js` | rang lista |
 | `legacy/index-original.html` | tvoja stara verzija, netaknuta |
+| `legacy/neon-run-2.0/` | verzija 2.0, pre velike prerade svetova |
 
 ## Testovi (za programera)
 
-`node tests/progress.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js` (treba Chrome i puppeteer-core). Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.
+`node tests/progress.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js` (treba Chrome i puppeteer-core). Slike za pregled izgleda: `tests/shots.js` (mape i izazovi), `tests/moments.js` (prelazi, cilj, padovi), `tests/skins.js`, `tests/screens.js`. Brzina i memorija: `tests/perf.js`. Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.

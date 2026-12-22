@@ -5,7 +5,7 @@
   const VERSION = 2;
   N.SAVE_KEY = KEY;
 
-  const STATS = ['runs', 'time', 'dist', 'coins', 'dodged', 'jumps', 'slides', 'dashes', 'near', 'perfects', 'powers', 'bosses', 'bossSeen', 'events', 'bestClean', 'bestCombo', 'topSpeed', 'totalScore', 'dailyDone', 'weeklyDone', 'logins', 'dailyRuns'];
+  const STATS = ['runs', 'time', 'dist', 'coins', 'dodged', 'jumps', 'slides', 'dashes', 'near', 'perfects', 'powers', 'bosses', 'bossSeen', 'events', 'bestClean', 'bestCombo', 'topSpeed', 'totalScore', 'dailyDone', 'weeklyDone', 'logins', 'dailyRuns', 'challenges', 'finishes'];
 
   function fresh() {
     const s = {
@@ -14,7 +14,7 @@
       skins: ['classic'], skin: 'classic', trails: ['auto'], trail: 'auto', seen: ['classic'],
       ach: {}, daily: null, weekly: null,
       login: { last: '', day: 0, streak: 0, bestStreak: 0 },
-      worlds: [], modes: {}, flags: {}, pending: null, migrated: null,
+      worlds: [], maps: { recent: [], ch: [], seen: [], best: {} }, modes: {}, flags: {}, pending: null, migrated: null,
       lb: { sent: {}, queue: {} },
       stats: {},
       settings: { master: .8, music: .55, sfx: .8, mute: false, vibrate: true, quality: 'auto', controls: 'swipe', side: 'right', sens: 1, reduced: false, perf: false, ghost: true }
@@ -58,6 +58,8 @@
     const L = obj(r.login);
     s.login = { last: /^\d{4}-\d\d-\d\d$/.test(L.last) ? L.last : '', day: int(L.day, 0, 0, 6), streak: int(L.streak, 0), bestStreak: int(L.bestStreak, 0) };
     s.worlds = list(r.worlds, id => N.WORLDS.some(w => w.id === id));
+    const mp = obj(r.maps), mapOk = id => typeof id === 'string' && !!N.mapById(id); // novo u 3.0; stari zapisi dobijaju prazno
+    s.maps.recent = (Array.isArray(mp.recent) ? mp.recent.filter(mapOk) : []).slice(-14); s.maps.ch = (Array.isArray(mp.ch) ? mp.ch.filter(c => typeof c === 'string' && c.length < 12) : []).slice(-10); s.maps.seen = list(mp.seen, mapOk); Object.keys(obj(mp.best)).filter(mapOk).forEach(k => { s.maps.best[k] = int(mp.best[k], 0); });
     Object.keys(s.modes).forEach(m => { const q = obj(obj(r.modes)[m]); s.modes[m] = { runs: int(q.runs, 0), best: int(q.best, 0), score: int(q.score, 0), day: int(q.day, 0) }; });
     Object.keys(obj(r.flags)).slice(0, 40).forEach(k => { if (r.flags[k] === true) s.flags[k] = true; });
     STATS.forEach(k => { s.stats[k] = num(obj(r.stats)[k], 0); });

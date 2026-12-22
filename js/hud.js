@@ -3,7 +3,7 @@
 (function (N) {
   const P = (d, x = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${x}>${d}</svg>`;
   const I = N.ICON = {
-    coin: P('<circle cx="12" cy="12" r="9"/><path d="M9.5 16V8l5 8V8"/>'), gem: P('<path d="M7 4h10l4 6-9 10L3 10z"/><path d="M3 10h18M9 10l3 10 3-10"/>'),
+    flag: P('<path d="M6 21V4M6 5c4-2.500 7 2.500 12 0v9c-5 2.500-8-2.500-12 0"/>'), map: P('<path d="M3 6l6-2.500 6 2.500 6-2.500v14.500L15 20.500 9 18l-6 2.500zM9 3.500V18M15 6v14.500"/>'), coin: P('<circle cx="12" cy="12" r="9"/><path d="M9.5 16V8l5 8V8"/>'), gem: P('<path d="M7 4h10l4 6-9 10L3 10z"/><path d="M3 10h18M9 10l3 10 3-10"/>'),
     pause: P('<path d="M8 5v14M16 5v14" stroke-width="3"/>'), play: P('<path d="M7 4l13 8-13 8z" fill="currentColor"/>'), back: P('<path d="M15 5l-7 7 7 7"/>'), left: P('<path d="M15 5l-7 7 7 7"/>'), right: P('<path d="M9 5l7 7-7 7"/>'), up: P('<path d="M5 15l7-7 7 7"/>'), down: P('<path d="M5 9l7 7 7-7"/>'), x: P('<path d="M6 6l12 12M18 6L6 18"/>'),
     gear: P('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>'), home: P('<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'), retry: P('<path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/>'),
     trophy: P('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.3 5 4 5M17 6h3.500c0 3-1.3 5-4 5M12 15v3M8 20.500h8"/>'), skin: P('<path d="M12 3a5 5 0 0 1 5 5v3H7V8a5 5 0 0 1 5-5zM7 8.500h10M5 21c0-4 2.5-7 7-7s7 3 7 7"/>'), list: P('<path d="M4 6l1.5 1.500L8 5M4 13l1.5 1.500L8 12M4 20l1.5 1.500L8 19M12 6.500h8M12 13.500h8M12 20h8"/>'), medal: P('<circle cx="12" cy="14.5" r="5.5"/><path d="M9 9.500L6 3M15 9.500L18 3M12 12.500l.8 1.5 1.7.2-1.2 1.2.3 1.7-1.6-.8"/>'), user: P('<circle cx="12" cy="8" r="4"/><path d="M4.5 21c0-4.5 3-7 7.5-7s7.5 2.5 7.5 7"/>'),
@@ -16,7 +16,7 @@
   const H = N.Hud = {}, $ = id => document.getElementById(id), G = N.Game; let el = {}, last = {}, pow = {}, floats = [], fi = 0, bt = 0;
   const set = (k, v, f) => { if (last[k] !== v) { last[k] = v; f(v); } };
   H.setup = () => {
-    ['hud', 'h-score', 'h-coins', 'h-dist', 'h-combo', 'h-mode', 'h-boss', 'h-event', 'h-world', 'h-pow', 'h-banner', 'h-hint', 'h-float', 'h-dash', 'h-ctl'].forEach(i => { el[i.replace('h-', '')] = $(i); });
+    ['hud', 'h-score', 'h-coins', 'h-dist', 'h-combo', 'h-mode', 'h-boss', 'h-event', 'h-world', 'h-pow', 'h-banner', 'h-hint', 'h-float', 'h-dash', 'h-ctl', 'h-ch', 'h-rear'].forEach(i => { el[i.replace('h-', '')] = $(i); });
     N.icons(el.hud); el.comboB = el.combo.querySelector('b'); el.comboI = el.combo.querySelector('i'); el.dashV = el.dash.querySelector('.v'); el.evI = el.event.querySelector('i');
     for (const k in N.POWERS) { const d = document.createElement('div'); d.className = 'pw'; d.hidden = true; d.style.setProperty('--c', N.POWERS[k].color); d.innerHTML = `<svg viewBox="0 0 44 44" class="ring"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" class="v"/></svg><i>${I[k] || I.bolt}</i>`; el.pow.appendChild(d); pow[k] = { d, v: d.querySelector('.v') }; }
     for (let i = 0; i < 12; i++) { const d = document.createElement('div'); el.float.appendChild(d); floats.push(d); }
@@ -38,8 +38,16 @@
     else if (g.mode === 'boss') set('mode', g.lives * 100 + r.bosses, () => { el.mode.hidden = false; el.mode.className = 'lives'; el.mode.innerHTML = `${[0, 1, 2].map(i => `<i class="${i < g.lives ? '' : 'no'}">${I.heart}</i>`).join('')}<b class="num">${r.bosses}</b>`; });
     else set('mode', 0, () => { el.mode.hidden = true; });
     const b = g.boss && g.boss.state === 'fight' ? g.boss : null; set('boss', b ? b.id + b.hp + '/' + b.max : '', v => { el.boss.hidden = !v; if (v) { el.boss.firstElementChild.textContent = b.def.name; el.boss.lastElementChild.innerHTML = Array.from({ length: b.max }, (_, i) => `<i class="${i < b.hp ? '' : 'no'}"></i>`).join(''); el.boss.style.setProperty('--c', b.def.color); } });
-    const e = g.ev; set('ev', e ? e.id : '', v => { el.event.hidden = !v; if (v) { el.event.firstElementChild.textContent = N.EVENTS[v].name; el.event.style.setProperty('--c', N.EVENTS[v].color); } }); if (e) set('evt', Math.round(100 * (e.z1 - g.dist) / (e.z1 - e.z0)), v => { el.evI.style.transform = `scaleX(${N.clamp(v / 100, 0, 1)})`; });
+    chPanel(g); const e = g.ev; set('ev', e ? e.id : '', v => { el.event.hidden = !v; if (v) { el.event.firstElementChild.textContent = N.EVENTS[v].name; el.event.style.setProperty('--c', N.EVENTS[v].color); } }); if (e) set('evt', Math.round(100 * (e.z1 - g.dist) / (e.z1 - e.z0)), v => { el.evI.style.transform = `scaleX(${N.clamp(v / 100, 0, 1)})`; });
   };
+
+  /* Ploča izazova: ime, kratko uputstvo, napredak i preostali pokušaji */
+  const prog = c => { if (c.need) return [c.got, c.need]; let n = 0, k = 0; for (const q of c.rows) if (q.must) { n++; if (q.ok) k++; } return [k, n]; };
+  function chPanel(g) {
+    const c = g.ch && g.state === 'run' && g.ch.state !== 'done' && g.dist > g.ch.z0 - 4 ? g.ch : null; set('ch', c ? c.id + c.z0 : '', v => { el.ch.hidden = !v; if (v) { el.ch.children[0].textContent = c.def.name; el.ch.children[1].textContent = c.def.hint; el.ch.style.setProperty('--c', c.def.color); } });
+    if (c) { const [k, n] = prog(c), t = g.triesLeft(); set('chp', k + '/' + n + '/' + t, () => { el.ch.children[2].innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('') + (t ? `<u class="num">${t} ${N.plural(t, 'pokušaj', 'pokušaja', 'pokušaja')}</u>` : ''); }); }
+    const r = N.ChView.rear(g); set('rear', r ? innerWidth + 'x' + innerHeight : '', v => { el.rear.hidden = !v; if (v) { const q = N.ChView.rearPx(innerWidth, innerHeight), s = el.rear.style; s.right = q.right + 'px'; s.top = q.top + 'px'; s.width = q.w + 'px'; s.height = q.h + 'px'; } });
+  }
 
   function bind() {
     const p = () => G.p, on = N.on; let done = null;
@@ -47,7 +55,10 @@
     on('near', v => H.float(`ZA DLAKU +${v}`, 'cyan', p().x, p().y + 2.4, 0)); on('perfect', v => H.float(`SAVRŠENO +${v}`, 'green', p().x, p().y + 2.5, 0)); on('combo', m => H.float(`COMBO ×${m}`, 'pink big', p().x, p().y + 2.9, 0)); on('comboLost', () => H.float('COMBO IZGUBLJEN', 'red', p().x, p().y + 2.6, 0));
     on('power', id => H.banner(N.POWERS[id].name, N.POWERS[id].desc, N.POWERS[id].color)); on('item', (id, it) => { const t = { gem: '+10', cell: '+16%', clock: '+4 s', core: 'PUCANJ!' }[id]; H.float(t, id === 'gem' ? 'cyan' : id === 'cell' ? 'green' : 'gold', it.x, 2.2, 0); });
     on('shieldHit', () => H.float('ŠTIT JE UPIO UDAR', 'cyan', p().x, p().y + 2.5, 0)); on('hurt', (o, t) => H.float(t, 'red big', p().x, p().y + 2.5, 0)); on('dashReady', () => H.float('DASH SPREMAN', 'green', p().x, p().y + 2.7, 0));
-    on('world', (w, first) => { const q = N.WORLDS[w]; el.world.textContent = q.name; document.documentElement.style.setProperty('--acc', q.css); document.documentElement.style.setProperty('--acc2', q.css2); H.banner(q.name, q.tag, q.css, !first); });
+    on('world', (w, first) => { const q = N.WORLDS[w]; el.world.textContent = q.name; document.documentElement.style.setProperty('--acc', q.css); document.documentElement.style.setProperty('--acc2', q.css2); });
+    on('map', (m, first) => { const q = N.WORLDS[m.w]; el.world.innerHTML = `${N.esc(q.name)}<small>${N.esc(m.name)}</small>`; H.banner(m.name, first ? q.name : `${q.name} · ${q.mech || q.tag}`, q.css, !first); });
+    on('chStart', c => H.banner(c.def.name, c.def.hint, c.def.color, true)); on('chItem', (it, c) => { H.float(`${c.got} / ${c.need}`, 'gold big', it.x, 2.6, 0); if (c.got === c.need) H.banner('KAPIJA JE OTVORENA', '', '#4dff9a'); });
+    on('chFail', (c, why, dead) => { if (!dead) H.banner(N.Challenge.WHY[why] || 'Pokušaj ponovo', 'Vraćaš se na kontrolnu tačku', '#ff7a8e'); }); on('chPlate', () => H.float('✓', 'green big', p().x, p().y + 2.5, 0)); on('chWin', (c, k, v) => H.banner('IZAZOV SAVLADAN', `+${k} novčića · +${N.fmt(v)}`, '#4dff9a', true)); on('finish', () => H.banner('CILJ!', G.map.name, '#ffd23e', true)); on('fly', () => H.banner('LETI!', 'Skupljaj novčiće dok letiš', '#7fd0ff'));
     on('event', id => { const e = N.EVENTS[id]; H.banner(e.name, e.desc, e.color); }); on('eventEnd', e => { if (e.ok) H.banner(N.EVENTS[e.id].name + ' ✓', `+${e.coins} novčića · +${e.score}`, '#4dff9a'); else H.banner('Nije savršeno', 'Udarac je prekinuo izazov', '#ff5a6e'); }); on('overdrive', () => H.banner('OVERDRIVE', 'Teži deo staze', '#ff5a3c'));
     on('bossStart', b => H.banner(b.def.name, b.round ? 'Vratio se jači. Pokupi jezgra i pucaj.' : 'Pokupi žuta jezgra da pucaš', b.def.color, true)); on('bossEnd', e => (e.win ? H.banner('BOSS UNIŠTEN', `+${e.coins} novčića · +${N.fmt(e.score)}`, '#ffd23e', true) : H.banner('BOSS SE POVLAČI', `Preživeo si · +${e.coins} novčića`, '#7fc4ff'))); on('timeUp', c => H.banner(c === 'fuel' ? 'NEMA ENERGIJE' : 'VREME JE ISTEKLO', '', '#ffffff', true));
     on('hint', h => { const btn = N.Save.data.settings.controls === 'buttons', t = { side: 'Prevuci levo ili desno', up: 'Prevuci gore: skok', down: 'Prevuci dole: klizanje' }[h]; el.hint.innerHTML = h ? `<i class="${h}">${I[h === 'side' ? 'right' : h]}</i><span>${btn ? t.replace('Prevuci', 'Pritisni') : t}</span>` : ''; el.hint.className = h ? 'on' : ''; });

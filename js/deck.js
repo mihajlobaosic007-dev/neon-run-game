@@ -1,0 +1,120 @@
+/* NEON RUN – staza: površina, ivice, nosači, rupe, račvanja, arene, tuneli, kapije i prelazi među svetovima.
+   Čita `holes`, `zones`, `splits` i `gates` iz js/track.js i svaki kadar slaže komade od najviše 8 m. */
+'use strict';
+(function (N) {
+  const D = N.Deck = {}, sin = Math.sin, cos = Math.cos, max = Math.max, min = Math.min, abs = Math.abs; let R, S, T = 0, Dz = 0, det = 1;
+  const DK = [.06, .06, .09], MT = [.22, .24, .31], WH = [.9, .95, 1], ORG = [1, .52, .1];
+  const o = (m, x, y, z, sx, sy, sz, c, mat = 0, emi = 0, p = 0, q = 0, ry = 0, rz = 0) => R.put(R.op, m, x, y, z, sx, sy, sz, ry, c, 1, emi, mat, p, q, rz);
+  const l = (m, x, y, z, sx, sy, sz, c, a, mat = 0, p = 0, q = 0, ry = 0, rz = 0) => R.put(R.ad, m, x, y, z, sx, sy, sz, ry, c, a, 1, mat, p, q, rz);
+  const tm = (set, m, x, y, z, rx, ry, rz, sx, sy, sz, c, mat, emi, p = 0, q = 0, a = 1) => { S.id().t(x, y, z); if (ry) S.ry(ry); if (rx) S.rx(rx); if (rz) S.rz(rz); R.putM(set, m, S.m, sx, sy, sz, c, a, emi, mat, p, q); };
+  const h1 = n => { const v = sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+
+  /* ── Izgled ivice i ploče po svetu: [materijal ploče, boja ploče, crtač ivice] ── (s = strana, x, z = sredina, L = dužina, id = redni broj komada, thin = unutrašnja ivica) */
+  const tube = (x, z, L, r, c, e = 1.5) => { o('pipe', x, .06, z, r * 2, r * 2, L + .02, c, 24, e, x); if (det) l('floor', x, .02 - r * .4, z, r * 7, 1, L, c, .38, 9); };
+  const CURB = [
+    (s, x, z, L, id, c, thin) => { tube(x + s * .14, z, L, thin ? .10 : .17, c); if (!thin) o('box', x + s * .30, -.10, z, .2, .5, L, DK, 2); },
+    (s, x, z, L, id, c, thin) => { if (thin) return tube(x + s * .1, z, L, .08, c); o('box', x + s * .20, .14, z, .22, .42, L, [.20, .17, .13], 2, 0, 3); o('box', x + s * .20, .37, z, .12, .05, L, c, 0, 1.7); if (id % 2 === 0) { o('cyl', x + s * .2, .56, z, .22, .34, .22, [.75, .4, .06]); o('sphere', x + s * .2, .78, z, .2, .16, .2, [1, .6, .1], 0, 1 + 1.5 * max(0, sin(T * 6 + id))); } },
+    (s, x, z, L, id, c, thin) => { const k = h1(id * 3.1 + s); if (!thin && k > .28) o('box', x + s * .24, .02 + k * .12, z, .34, .3 + k * .34, L * (.62 + k * .34), [.30, .32, .28], 21, 0, id % 17, 1); o('pipe', x + s * .02, .10 + (thin ? 0 : .02), z, .13, .13, L, c, 24, k > .16 ? 1.5 : .2, id); if (det > 1 && !thin && k > .7) o('sphere', x + s * .3, .3 + k * .2, z, .7, .3, .9, [.07, .26, .1], 21, 0, id % 9, 1); },
+    (s, x, z, L, id, c, thin) => { const red = [.82, .08, .11]; o('box', x + s * .12, .03, z, .14, .12, L, c, 0, 1.4); if (thin) return; o('pipe', x + s * .2, .62, z, .13, .13, L, red, 0, .12); if (det) o('pipe', x + s * .2, .36, z, .07, .07, L, red, 0, .12); o('box', x + s * .2, .36, z - L * .5, .15, .72, .15, red, 0, .1); o('sphere', x + s * .2, .80, z - L * .5, .2, .2, .2, [1, .74, .2], 7, .3); },
+    (s, x, z, L, id, c, thin) => { tube(x + s * .16, z, L, thin ? .12 : .21, thin ? [.1, .75, 1] : c, 1.7); if (!thin) o('box', x + s * .16, -.24, z, .5, .22, L, [.03, .06, .22], 8, 0, 1); },
+    (s, x, z, L, id, c, thin) => { if (thin) return tube(x + s * .1, z, L, .08, c); o('box', x + s * .24, .10, z, .34, .4, L, [.66, .70, .78], 2, 0, 5); o('box', x + s * .055, .14, z, .03, .12, L, c, 0, 1.9); if (id % 2 === 0) o('box', x + s * .24, .33, z, .2, .06, .5, [1, .6, .15], 0, 1.4); },
+    (s, x, z, L, id, c, thin) => { if (!thin) o('box', x + s * .26, .06, z, .36, .42, L, [.13, .11, .11], 23, 0, id % 13, .8); tube(x + s * .08, z, L, .08, [1, .46, .08], 1.7); if (!thin && id % 3 === 0) { o('rbox', x + s * .28, .5, z, .42, .7, .5, [.2, .15, .13], 2); o('box', x + s * .05, .5, z, .03, .3, .3, [1, .4, .05], 0, 2); } },
+    (s, x, z, L, id, c, thin) => { o('pipe', x + s * .16, .07, z, thin ? .24 : .42, thin ? .24 : .42, L, [.62, .85, 1], 22, .25, id % 11); o('box', x + s * .02, .03, z, .05, .06, L, c, 0, 1.6); if (!thin && det) for (let k = 0; k < 2; k++) { const u = h1(id * 5 + k + s); tm(R.op, 'octa', x + s * (.3 + u * .2), .22, z + (k - .5) * L * .5, u - .5, 0, -s * (.3 + u * .5), .24, .7 + u * .8, .24, [.7, .92, 1], 22, .2, id % 7); } }
+  ];
+  const SLAB = [[8, [.05, .06, .17]], [2, [.15, .16, .17]], [21, [.25, .28, .25]], [2, [.20, .08, .15]], [8, [.03, .05, .22]], [2, [.42, .46, .54]], [23, [.14, .10, .09]], [22, [.42, .62, .8]]];
+  const side = s => N.World.env[s < 0 ? 'left' : 'right'];
+
+  /* Jedan komad staze: [a,b) sa istom maskom traka */
+  function piece(a, b, m, w, id, ar) {
+    const L = b - a, z = (a + b) / 2, runs = m === 7 ? RUN7 : RUNS[m]; const [sm, sc] = SLAB[w];
+    for (const [i, j] of runs) {
+      const x0 = i === 0 ? -3.15 : N.laneX(i) - 1, x1 = j === 2 ? 3.15 : N.laneX(j) + 1, c = (x0 + x1) / 2, W = x1 - x0;
+      R.put(R.road, 'floor', c, 0, z, W, 1, L + .015, 0, DK, 0, w, x0, x1, 0);
+      o('lbox', c, -.41, z, W + .24, .6, L + .01, sc, sm, 0, id % 23, .6);
+      if (!(ar && i === 0)) CURB[w](-1, x0, z, L, id, side(-1), i > 0); if (!(ar && j === 2)) CURB[w](1, x1, z, L, id, side(1), j < 2);
+    }
+    if (ar) for (const s of [-1, 1]) { const x0 = s < 0 ? -8.4 : 3.15, x1 = x0 + 5.25, c = (x0 + x1) / 2, e = side(s); R.put(R.road, 'floor', c, -.02, z, 5.25, 1, L + .015, 0, DK, 0, w, x0, x1, 1); o('lbox', c, -.46, z, 5.4, .62, L, sc, sm, 0, id % 23, .6); CURB[w](s, s * 8.4, z, L, id, e, false); if (id % 2 === 0) { o('rbox', s * 8.9, 1.5, z, .4, 3.4, .5, MT, 2); o('sphere', s * 8.9, 3.4, z, .5, .5, .5, e, 0, 1.6); l('quad', s * 8.9, 3.4, z, 2.6, 2.6, 1, e, .4, 1); } }
+  }
+  const RUN7 = [[0, 2]], RUNS = [0, 1, 2, 3, 4, 5, 6].map(m => { const r = []; for (let i = 0; i < 3; i++) if (m & (1 << i)) { let j = i; while (j < 2 && m & (1 << (j + 1))) j++; r.push([i, j]); i = j; } return r; });
+  /* Ivica rupe: narandžasto = odatle se skače, belo = doskok */
+  function lip(z, before, after, w) { for (let i = 0; i < 3; i++) { const b = before & (1 << i), a = after & (1 << i); if (!b === !a) continue; const x = N.laneX(i); if (b) { o('box', x, .025, z - .13, 1.96, .05, .2, ORG, 0, 1.5); o('box', x, -.3, z + .01, 1.96, .55, .04, ORG, 14, .7, 0); } else { o('box', x, .025, z + .1, 1.96, .05, .14, [.7, .95, 1], 0, 1.3); o('box', x, -.3, z - .01, 1.96, .55, .04, [.3, .6, .8], 0, .35); } } }
+
+  const bp = []; // granice komada (ponovo korišćen niz)
+  D.draw = (tr, dist, t, view) => {
+    R = N.R; S = S || new R.Stack(); T = t; Dz = dist; det = R.q.det; const A = dist - 26, B = dist + view; bp.length = 0; for (let z = Math.floor(A / 8) * 8; z <= B + 8; z += 8) bp.push(z);
+    const H = tr.holes, G = tr.gates, Z = tr.zones, Q = chRows(tr, A, B), add = z => { if (z > A && z < B) bp.push(z); };
+    for (const h of H) { add(h.z0); add(h.z1); } for (const g of G) add(g.z); for (const q of Q) { add(q.z); add(q.z + q.len); } bp.sort((a, b) => a - b);
+    let gi = 0, prev = 7, first = true;
+    for (let i = 0; i + 1 < bp.length; i++) {
+      const a = bp[i], b = bp[i + 1]; if (b - a < .02) continue; const mid = (a + b) / 2; let m = 7; for (const h of H) if (mid >= h.z0 && mid < h.z1) m &= ~h.m; for (const q of Q) if (mid >= q.z && mid < q.z + q.len) m = 8; // 8 = pod crta sam izazov
+      while (gi + 1 < G.length && G[gi + 1].z <= mid) gi++; const w = G[gi].world, m7 = m & 7; if (!first && m !== prev && m !== 8 && prev !== 8) lip(a - dist, prev, m7, w); first = false; prev = m;
+      if (m7) piece(a - dist, b - dist, m7, w, Math.floor(mid / 8) + 4000, m === 7 && inZone(Z, 'arena', mid));
+    }
+    for (const z of Z) { if (z.z1 < dist - 14 || z.z0 > B) continue; const f = ZONE[z.k]; if (f) f(z, dist, view, tr); }
+    for (let g = 1; g < G.length; g++) { const z = G[g].z - dist; if (z < -40 || z > view) continue; (TRANS[G[g].tr] || TRANS.portal)(z, G[g], view); }
+  };
+  const inZone = (Z, k, d) => { for (const q of Z) if (q.k === k && d >= q.z0 && d < q.z1) return true; return false; };
+  const rowsBuf = [];
+  function chRows(tr, A, B) { rowsBuf.length = 0; if (tr.segs) for (const s of tr.segs) if (s.ch && s.z1 > A && s.z0 < B) for (const q of s.ch.rows) if (q.z < B && q.z + q.len > A && (q.k[0] === 'G' || q.k[1] === 'G' || q.k[2] === 'G')) rowsBuf.push(q); return rowsBuf; }
+
+  /* ── Kapije: svaka mapa ima svoj oblik ulaza i izlaza ── */
+  const GATE = {
+    ring(z, c, c2) { o('torus', 0, 3, z, 11.4, 11.4, 14, MT, 2, 0, 1); o('torus', 0, 3, z - .3, 10.5, 10.5, 9, c, 0, 1.7, 0, 0, 0, T); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + T * .4; o('box', cos(a) * 5.75, 3 + sin(a) * 5.75, z - .2, .28, i % 3 ? .7 : 1.4, .5, i % 2 ? c : c2, 0, 1.6, 0, 0, 0, a - 1.571); } },
+    frame(z, c, c2) { for (const s of [-1, 1]) { o('rbox', s * 4.7, 2.7, z, .8, 7.2, .9, MT, 2, 0, 3); o('box', s * 4.24, 2.7, z - .2, .08, 6.6, .3, s < 0 ? c : c2, 0, 2); tm(R.op, 'box', s * 5.5, 1, z, 0, 0, s * .5, .4, 5, .5, DK, 2, 0); } o('rbox', 0, 6.3, z, 10.2, 1, 1, MT, 2, 0, 2); o('box', 0, 5.74, z - .3, 8.4, .1, .3, c, 0, 2); for (let i = -2; i <= 2; i++) l('quad', i * 1.5, 6.3, z - .56, 1, .8, 1, i % 2 ? c2 : c, 1.1, 3, 70, 1, 0, -1.571); },
+    bars(z, c, c2) { for (let k = 0; k < 3; k++) for (const s of [-1, 1]) { const zz = z + k * 1.5, h = 5.4 + k * .7; o('rbox', s * (4.3 + k * .4), h / 2 - .4, zz, .34, h, .5, DK, 2); o('box', s * (4.1 + k * .4), h / 2 - .4, zz - .2, .06, h * .9, .14, k % 2 ? c2 : c, 0, 2); tm(R.op, 'rbox', s * 2.2, h + .1, zz, 0, 0, s * .22, 4.7 + k * .6, .3, .5, MT, 2, 0); } o('octa', 0, 6.7, z, 1.1, 1.5, .8, c, 0, 1.4, 0, 0, T); },
+    arch(z, c, c2) { for (let i = 0; i <= 12; i++) { const a = i / 12 * 3.1416, x = cos(a) * 5.1, y = sin(a) * 5.6; tm(R.op, 'rbox', x, y, z, 0, 0, a - 1.571, 1.6, .9, 1.2, MT, 2, 0, i); o('box', cos(a) * 4.62, sin(a) * 5.1, z - .3, 1.25, .1, .4, i % 2 ? c : c2, 0, 1.9, 0, 0, 0, a - 1.571); } },
+    broken(z, c, c2) { for (const s of [-1, 1]) { tm(R.op, 'box', s * 4.7, 2.4, z, .06, 0, -s * .08, 1.1, 7, 1.1, [.3, .33, .29], 21, 0, 3, 1); o('box', s * 4.1, 2.2, z - .2, .07, 4.4, .16, s < 0 ? c : c2, 0, 1.1 + .7 * sin(T * 17) * h1(Math.floor(T * 9))); } tm(R.op, 'box', -2.3, 6.1, z, 0, .1, -.24, 5.6, .9, 1, [.3, .33, .29], 21, 0, 5, 1); tm(R.op, 'box', 3.7, 6.2, z, 0, 0, .5, 2.2, .8, .9, [.3, .33, .29], 21, 0, 7, 1); for (let i = 0; i < 4; i++) tm(R.op, 'cyl', 1.2 + i * .35, 5.7 - i * .16, z, .2, 0, .3 - i * .2, .06, 1.5 + i * .3, .06, [.4, .22, .12], 2, 0); },
+    torii(z, c, c2) { const red = [.86, .08, .11]; for (const s of [-1, 1]) { tm(R.op, 'cyl', s * 4.35, 3.2, z, 0, 0, s * .03, .7, 7.6, .7, red, 0, .18); o('cyl', s * 4.4, -.1, z, 1, .9, 1, DK); o('sphere', s * 3.3, 4.7, z, .7, .9, .7, [1, .7, .3], 0, 1.1); l('quad', s * 3.3, 4.7, z - .2, 2.6, 2.6, 1, [1, .6, .2], .45, 1); } o('box', 0, 5.7, z, 9.6, .46, .5, red, 0, .18); o('box', 0, 7, z, 12, .6, .8, red, 0, .18); o('box', 0, 7.44, z, 12.8, .26, 1.1, [.1, .06, .14]); o('box', 0, 6.66, z - .42, 12, .07, .06, c, 0, 2.2); o('box', 0, 6.3, z, .9, 1, .34, DK); l('quad', 0, 6.3, z - .22, .8, .8, 1, [1, .85, .4], 1.6, 3, 22, 1); },
+    tri(z, c, c2) { for (let k = 0; k < 3; k++) { const q = 1 + k * .14, zz = z + k * 1.7, h = 8.8 * q, w = 6.1 * q, a = Math.atan2(h, w), len = Math.hypot(h, w) + .3, cc = k === 1 ? c2 : c; for (const s of [-1, 1]) { tm(R.op, 'box', s * w / 2, h / 2 - .9, zz, 0, 0, s * (Math.PI - a), len, .34, .4, cc, 0, 1.6); tm(R.ad, 'box', s * w / 2, h / 2 - .9, zz, 0, 0, s * (Math.PI - a), len, .8, .7, cc, 0, 1, 0, 0, .16); } o('box', 0, -.95, zz, w * 2, .3, .4, cc, 0, 1.4); } }
+  };
+  D.gates = GATE;
+  const css = m => { const w = N.WORLDS[m.w]; return [N.rgb(w.css), N.rgb(w.css2)]; };
+  const fan = (x, y, z, r, c) => { o('cyl', x, y - .15, z, r * 2.2, .3, r * 2.2, DK, 2); tm(R.op, 'torus', x, y + .06, z, 1.571, 0, 0, r * 2.2, r * 2.2, 5, c, 0, 1.6); for (let k = 0; k < 3; k++) o('box', x, y + .06, z, r * 1.9, .05, r * .34, MT, 7, 0, 0, 0, T * 7 + k * 1.047); o('sphere', x, y + .1, z, r * .5, .2, r * .5, c, 0, 1.4); l('floor', x, y + .2, z, r * 3, 1, r * 3, c, .5, 1); };
+
+  const ZONE = {
+    arch(q, d) { const z = q.z0 - d; if (z < -12) return; const [c, c2] = css(q.map); GATE[q.map.gate](z, c, c2); },
+    end(q, d) { const z = q.z0 - d; if (z < -12) return; const [c, c2] = css(q.map); GATE[q.map.gate](z, c2, c); l('quad', 0, 3, z - .8, 1.6, 1.6, 1, WH, 1.2, 3, 70, 1, 0, 1.571); },
+    finish(q, d) { const z = q.z0 - d; if (z < -12) return; const g = [1, .84, .25]; for (const s of [-1, 1]) { o('rbox', s * 4.4, 2.8, z, .9, 7.4, 1, MT, 2); o('box', s * 3.9, 2.8, z - .3, .1, 6.8, .3, g, 0, 2); for (let k = 0; k < 3; k++) l('quad', s * 4.4, 9 + k * 4, z, .7 + k * .5, 9, 1, g, .5, 8); } o('rbox', 0, 6.6, z, 10.4, 1.7, .9, DK, 2); for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) o('box', -3.6 + i * .8, 6.2 + j * .8, z - .48, .8, .8, .05, WH, 0, .9); for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) o('box', -2.76 + i * .79, .02, z + j * .8, .79, .03, .8, WH, 0, .7); l('quad', 0, 2.6, z, 9, 7, 1, g, .3, 4); },
+    tunnel(q, d, view) {
+      const [c, c2] = css(q.map), w = q.map.w, z0 = q.z0 - d, z1 = q.z1 - d, st = 8, base = SLAB[w];
+      for (let z = z0; z < z1 - .5; z += st) { const L = min(st, z1 - z), m = z + L / 2; if (m > view + 6 || m < -14) continue; const k = Math.round((z + d) / st);
+        R.put(R.op, 'vault', 0, -.7, m, 11.6, 14.4, L + .04, 0, [base[1][0] * .8 + .03, base[1][1] * .8 + .03, base[1][2] * .8 + .03], 1, 0, base[0], k % 19, .5);
+        const cc = k % 2 ? c : c2, e = q.warp ? 1.2 + 1.3 * max(0, sin(T * 9 - k * 1.1)) : 1.5; for (let i = 0; i <= 8; i++) { const a = i / 8 * 3.1416; o('box', cos(a) * 5.62, -.7 + sin(a) * 7, m - L / 2, .16, 2.3 + sin(a) * .1, .34, i % 2 ? cc : MT, 0, i % 2 ? e : 0, 0, 0, 0, a); }
+        for (const s of [-1, 1]) { o('box', s * 5.35, 1.6, m, .08, .14, L, s < 0 ? c : c2, 0, 1.4); if (q.warp) l('box', s * (2 + (k % 3)), 4.6 - (k % 4) * .6, m - ((T * 60 + k * 5) % 16), .05, .05, 7, cc, .9); }
+        if (!q.warp) l('quad', 0, 5.4, m, 7, 2.2, 1, cc, .2, 1);
+      }
+      for (const z of [z0, z1]) if (z > -12 && z < view) for (let i = 0; i <= 10; i++) { const a = i / 10 * 3.1416; tm(R.op, 'rbox', cos(a) * 6.3, -.7 + sin(a) * 7.7, z, 0, 0, a - 1.571, 2.5, 1.1, 1.5, MT, 2, 0, i); if (i < 10) { const b = a + .157; o('box', cos(b) * 5.8, -.7 + sin(b) * 7.2, z - .5, 1.3, .12, .5, i % 2 ? c : c2, 0, 2, 0, 0, 0, b - 1.571); } }
+    },
+    fly(q, d, view) { // vazdušni hodnik između svetova: prstenovi i struja svetlosti
+      const [c, c2] = css(q.map), z0 = q.z0 - d, z1 = q.z1 - d; for (let z = z0 + 3, i = 0; z < z1; z += 8, i++) { if (z < -8 || z > view) continue; o('torus', 0, 2.6, z, 7.8, 7.8, 7, i % 2 ? c : c2, 0, 1.5, 0, 0, 0, T + i); l('quad', 0, 2.6, z, 8.4, 8.4, 1, i % 2 ? c : c2, .5, 5); for (let k = 0; k < 3; k++) { const a = T * 2 + k * 2.094 + i; o('octa', cos(a) * 3.9, 2.6 + sin(a) * 3.9, z, .3, .3, .9, WH, 0, 1.5); } }
+      for (let i = 0; i < 16; i++) { const z = z0 + ((i * 7.3 - T * 34) % (z1 - z0) + (z1 - z0)) % (z1 - z0), a = i * 2.4; if (z > -8 && z < view) l('box', cos(a) * (2 + i % 3), 2.4 + sin(a) * (1.6 + i % 3), z, .05, .05, 5, i % 2 ? c : c2, .9); }
+    },
+    fork(q, d, view) { // račvanje: strelice ispred, ventilatori u šupljini između grana
+      const z0 = q.z0 - d, z1 = q.z1 - d, L = z1 - z0; if (z0 > -4 && z0 < view) { for (const s of [-1, 1]) { l('quad', s * 1.5, 2.4, z0 + 1, 1.5, 1.5, 1, s < 0 ? [.2, .9, 1] : [1, .3, .7], 1.4, 3, s < 0 ? 71 : 70, 1); o('box', s * .8, .1, z0 + 2.2, .16, .3, 4, s < 0 ? [.2, .9, 1] : [1, .3, .7], 0, 1.8, 0, 0, -s * .32); } }
+      const n = min(6, Math.floor((L - 24) / 11)); for (let i = 0; i < n; i++) { const z = z0 + 14 + (i + .5) * (L - 28) / n; if (z > -14 && z < view) fan(0, -1.4, z, min(1.5, q.amt * .5), i % 2 ? [1, .3, .7] : [.2, .85, 1]); }
+    },
+    drum(q, d, view) { // ogroman valjak kroz koji prolazi staza
+      const z0 = q.z0 - d, z1 = q.z1 - d, c = [1, .35, .9], a0 = (d + T * 3) * .06; for (let z = z0 + 5; z < z1; z += 10) { if (z < -12 || z > view) continue; o('torus', 0, 1.6, z, 13.6, 13.6, 18, MT, 2, 0, 2, 0, 0, a0); for (let k = 0; k < 6; k++) { const a = a0 + k * 1.047; o('box', cos(a) * 6.5, 1.6 + sin(a) * 6.5, z + 5, .5, 1.7, 10, k % 2 ? [.16, .1, .24] : DK, 2, 0, k, 0, 0, a); if (k % 2) o('box', cos(a) * 6.15, 1.6 + sin(a) * 6.15, z + 5, .06, .3, 10, c, 0, 1.6, 0, 0, 0, a); } }
+    }
+  };
+
+  /* ── Prelazi između svetova ── */
+  const TRANS = {
+    portal(z, g) {
+      if (z < -14) return; const [c, c2] = css(g.map); o('torus', 0, 3.4, z, 13, 13, 13, c, 0, 1.6, 0, 0, 0, T); o('torus', 0, 3.4, z + .5, 14.6, 14.6, 12, DK, 2);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + T * .5; o('box', cos(a) * 6.7, 3.4 + sin(a) * 6.7, z - .1, .3, i % 4 ? .9 : 1.9, .4, i % 2 ? c : c2, 0, 1.7, 0, 0, 0, a - 1.571); }
+      l('quad', 0, 3.4, z + .2, 12, 12, 1, c, .42, 4); l('quad', 0, 3.4, z + .3, 26, 26, 1, c2, .4, 1); for (let i = 0; i < 4; i++) { const u = (T * .7 + i / 4) % 1; l('quad', 0, 3.4, z - .2 - u, 12.5 * (1 - u), 12.5 * (1 - u), 1, i % 2 ? c : c2, u * .9, 5); }
+      for (let i = 0; i < 10; i++) { const u = (T * .5 + i * .1) % 1, a = i * 2.4 + u * 5, r = 9 * (1 - u) + .4; o('octa', cos(a) * r, 3.4 + sin(a) * r, z - 1 - (1 - u) * 6, .2, .2, .7, i % 2 ? c : c2, 0, 1.8); }
+    },
+    lift(z, g, view) { // lift kroz oblake: okno od okvira koje juri uvis
+      const [c, c2] = css(g.map); for (let k = -3; k < 9; k++) { const zz = z + k * 5; if (zz < -10 || zz > view) continue; const cc = k % 2 ? c : c2; for (const s of [-1, 1]) { o('box', s * 4.6, 2.6, zz, .3, 7.4, .3, MT, 2); o('box', s * 4.42, 2.6, zz - .1, .06, 7, .12, cc, 0, 1.4 + max(0, sin(T * 10 - k)) * 1.2); o('box', s * 4.6, 6.2, zz + 2.5, .16, .16, 5.1, DK, 2); o('pipe', s * 3.9, .1, zz + 2.5, .16, .16, 5.1, cc, 24, 1.6, k); } o('box', 0, 6.3, zz, 9.5, .3, .3, MT, 2); l('quad', 0, 3, zz, 8.6, 6.6, 1, cc, .12, 4); }
+      for (let i = 0; i < 12; i++) { const u = (T * 1.6 + i / 12) % 1, zz = z - 14 + (i * 13 % 50); if (zz > -8) l('box', (i % 2 ? 1 : -1) * (3.6 + i % 3), 9 - u * 14, zz, .06, 3.4, .06, i % 2 ? c : c2, .9 * (1 - abs(u * 2 - 1))); }
+    },
+    gateway(z, g) { // mehanička kapija: dva krila i zupčanici, otvara se kako prilaziš
+      if (z < -14) return; const [c, c2] = css(g.map), k = N.smooth((58 - z) / 38), x = 2.35 + k * 5.2; for (const s of [-1, 1]) { o('rbox', s * x, 3.4, z, 4.6, 8, 1, MT, 2, 0, 4); o('box', s * (x - 2.24), 3.4, z - .3, .1, 7.6, .5, c, 0, 2.2); for (let i = 0; i < 4; i++) o('box', s * x, .8 + i * 1.7, z - .54, 3.8, .22, .1, c2, 14, 1); o('torus', s * x, 4, z - .7, 3.2, 3.2, 14, DK, 2, 0, 1, 0, 0, s * k * 9); for (let i = 0; i < 8; i++) { const a = i * .785 + s * k * 9; o('box', s * x + cos(a) * 1.6, 4 + sin(a) * 1.6, z - .7, .3, .5, .4, MT, 2, 0, 0, 0, 0, a - 1.571); } o('sphere', s * x, 4, z - .8, .8, .8, .5, c, 0, 1.5); o('rbox', s * 8.4, 3.6, z + 1.2, 6.6, 9.6, 1.2, DK, 2, 0, 6); }
+      o('rbox', 0, 8, z + .6, 23, 1.6, 2, MT, 2, 0, 3); for (let i = -4; i <= 4; i++) o('box', i * 1.6, 7.2, z - .1, .9, .16, .3, i % 2 ? c : c2, 0, k > .9 ? 2 : max(.2, sin(T * 12 + i) * 2)); if (k < .98) l('quad', 0, 3.2, z - .8, 2.4 + k * 6, 7, 1, c, .7 * (1 - k * .5), 1);
+    },
+    tunnel(z, g) { if (z < -14) return; const [c, c2] = css(g.map); for (let i = 0; i < 3; i++) o('torus', 0, 2.6, z + i * 1.4, 10.4 - i * .5, 10.4 - i * .5, 9, i % 2 ? c2 : c, 0, 1.7, 0, 0, 0, T * (i % 2 ? -1 : 1)); l('quad', 0, 2.6, z + 1, 14, 14, 1, c, .5, 1); },
+    corridor(z, g) { if (z < -14) return; const [c, c2] = css(g.map); o('torus', 0, 2.8, z, 11, 11, 11, c, 0, 1.7, 0, 0, 0, T); l('quad', 0, 2.8, z + .2, 10, 10, 1, c2, .35, 4); l('quad', 0, 2.8, z + .3, 22, 22, 1, c, .4, 1); }
+  };
+})(window.NR);
