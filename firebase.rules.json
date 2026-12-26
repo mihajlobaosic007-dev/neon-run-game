@@ -2,6 +2,11 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "mp": {
+      ".read": false,
+      ".write": false,
+      "lb": { "$board": { "$period": { ".indexOn": ["v"] } } }
+    },
     "leaderboard": {
       "free": { ".read": true, ".indexOn": ["score"] },
       "paid": { ".read": true, ".indexOn": ["score"] },

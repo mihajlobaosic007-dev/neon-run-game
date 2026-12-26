@@ -1,11 +1,11 @@
 # NEON RUN
 
-Besplatna 3D trka za telefon i računar. Nema instalacije, alata ni biblioteka: sve su obični fajlovi.
+Besplatna 3D trka za telefon i računar. Igra za jednog nema instalaciju: sve su obični fajlovi. Igra uživo koristi mali server iz foldera `server`.
 
 ## Pokretanje
 
 - **Na računaru:** dvaput klikni na `index.html`.
-- **Na internetu:** otpremi ceo folder (osim `tests` i `legacy`) na bilo koji hosting za obične sajtove. Koristi adresu sa `https://`; tada igra može da se doda na početni ekran i radi bez interneta.
+- **Na internetu:** otpremi ceo folder (osim `tests`, `server/node_modules`, `server/data` i `legacy`) na bilo koji hosting za obične sajtove. Koristi adresu sa `https://`; tada igra može da se doda na početni ekran i radi bez interneta.
 - Ako je stara verzija već na nekoj adresi, stavi novu na **istu adresu**. Napredak igrača vezan je za adresu i prenosi se sam.
 
 ## Rang lista: šta treba da uradiš u Firebase konzoli
@@ -21,6 +21,10 @@ Lista radi i bez ovoga, ali **dok ne uradiš ove korake, bilo ko može da menja 
 Redosled je važan: ako pravila objaviš pre koraka 2–4, novi rezultati se odbijaju dok ih ne završiš. Ništa se ne gubi, igra ih čuva i šalje kasnije.
 
 Šta pravila rade: svako menja samo svoj red, rezultat može samo da raste, mora da bude moguć za dužinu trke, a stari rezultati se samo čitaju. Šta ne mogu: vešt varalica i dalje može da pošalje izmišljen, ali moguć rezultat. Za to bi bio potreban server koji ponavlja celu trku.
+
+## Igra uživo
+
+Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Isključeno je dok ga ne postaviš. **Prati [docs/POSTAVLJANJE.md](docs/POSTAVLJANJE.md)**; ono uključuje i korake za rang listu iznad. Kako sve radi: [docs/ARHITEKTURA.md](docs/ARHITEKTURA.md).
 
 ## Gde je šta
 
