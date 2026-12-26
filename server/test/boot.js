@@ -1,0 +1,4 @@
+// Pokreće pravi server na slobodnom portu, sa bazom u memoriji
+const { MemoryStore } = require('../src/store'), { Client } = require('./client');
+exports.boot = async (o = {}) => { const cfg = require('../src/config')(Object.assign({ port: 0, host: '127.0.0.1', devAuth: true, quiet: true, countMs: 500, maxConnIp: 500, prod: false }, o)), store = o.store || new MemoryStore(), sus = [], log = Object.assign(require('../src/log')(true), { sus: (u, w) => sus.push([u, w]) }), app = await require('../src/app')({ cfg, store, log, verify: o.verify || require('../src/auth')(cfg) }), cl = []; app.B.conn.cap = o.conn || 1e6;
+  return { app, store, sus, port: app.port, client: async (u, q) => { const c = new Client(app.port, u, q); cl.push(c); await c.connect(); return c; }, raw: (u, q) => { const c = new Client(app.port, u, q); cl.push(c); return c; }, stop: async () => { cl.forEach(c => c.close()); await app.stop(); } }; };

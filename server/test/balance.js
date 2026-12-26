@@ -1,0 +1,13 @@
+// Ravnoteža bez čekanja: mečevi sa robotima različite veštine, sat ubrzan. `node test/balance.js`
+let clock = 1e12; Date.now = () => clock; const { Match } = require('../src/match'), { instance, N } = require('../src/sim'), mk = require('./bot'), cfg = require('../src/config')({ countMs: 0 }), log = require('../src/log')(true); log.sus = (u, w) => { console.log('!!', w); };
+function play(mode, skills, seed) {
+  let res = null; const C = skills.map((sk, i) => { const I = instance(), c = { I, G: I.Game, bot: mk(I), sk, sent: [], fx: [], lat: 0, r: new N.Rng(seed * 31 + i), atk: 0 }; c.G.onInput = (t, k) => c.sent.push([t, k]); return c; });
+  const m = new Match({ mode, seed, map: N.MAPS[seed % 24].id, cfg, log, done: (x, r) => { res = r; }, send: (u, ev, d) => { const c = C[+u]; if (ev === 'm:fx') c.fx.push(d); if (ev === 'm:sync') console.log('!! resync'); }, players: skills.map((s, i) => ({ uid: String(i), pid: 'p' + i, name: 'b' + i, loadout: { a: ['emp', 'frost', 'drain'][i % 3], b: ['shield', 'boost', 'mirror'][(i + seed) % 3] } })) });
+  m.p.forEach(q => m.ready(q.uid)); C.forEach((c, i) => c.G.start(mode, { seed, map: m.map, mp: { loadout: m.p[i].loadout } }));
+  while (!res) { clock += 50; const to = m.wall(clock); C.forEach((c, i) => { const G = c.G; while (G.tick < to) { while (c.fx.length) { const f = c.fx.shift(); c.sent.push([G.tick, f.c, f.id]); G.apply(f.c, f.arg); } if (G.tick % 4 === 0 && G.state === 'run') { if (c.r.next() < c.sk) c.lat = 10 + c.r.int(0, 10); if (--c.lat < 0) c.bot.step(); if (mode === 'arena' && G.tick % 200 === 0) { G.input(6); if (c.r.chance(.4)) G.input(7); } } G.stepTick(); } m.input(String(i), { e: 0, n: m.p[i].got, a: c.sent.splice(0, 120), t: G.tick }); }); m.tick(); }
+  return res;
+}
+const S = (n, l, f) => { const v = []; for (let s = 1; s <= n; s++) v.push(f(play(l[0], l[1], s * 7))); return v.sort((a, b) => a - b); }, q = v => `min ${v[0].toFixed(0)}  sredina ${v[v.length >> 1].toFixed(0)}  max ${v[v.length - 1].toFixed(0)}`;
+for (const [t, k] of [['dobri', .004], ['srednji', .015], ['slabi', .04]]) { for (const n of [2, 3, 4]) console.log(`Zajedno ${n} ${t}: trajanje s ${q(S(10, ['coop', Array(n).fill(k)], r => r.ms / 1000))}`); console.log(`Arena 4 ${t}: trajanje s ${q(S(10, ['arena', Array(4).fill(k)], r => r.ms / 1000))}`); }
+let w = 0; for (let s = 1; s <= 24; s++) { const r = play('race', [.006, .02], s); if (r.players[0].place === 1) w++; } console.log('Trka: bolji robot pobedio', w, 'od 24');
+const per = { emp: 0, frost: 0, drain: 0 }; for (let s = 1; s <= 30; s++) { const r = play('arena', [.012, .012, .012], s); per[['emp', 'frost', 'drain'][r.players.findIndex(p => p.place === 1)]]++; } console.log('Arena, pobede po napadu:', JSON.stringify(per));

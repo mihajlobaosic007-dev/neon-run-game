@@ -14,7 +14,8 @@ class MemoryStore {
   _put(p, v) { const [n, k] = this._at(p, true); if (v === null || v === undefined) delete n[k]; else n[k] = clone(v); }
   async set(p, v) { this._put(p, v); this._save(); }
   async update(o) { for (const p in o) check(p); for (const p in o) this._put(p, o[p]); this._save(); }
-  async tx(p, f) { await null; f(null); const cur = await this.get(p), v = f(cur); if (v === undefined) return { ok: false, val: cur }; this._put(p, v); this._save(); return { ok: true, val: clone(v) }; }
+  async tx(p, f) { await null; f(null); this.ops.r++; const [n, k] = this._at(p), cur = n ? clone(n[k]) : null, v = f(cur); // čitanje i upis bez pauze = nedeljivo
+    if (v === undefined) return { ok: false, val: cur }; this._put(p, v); this._save(); return { ok: true, val: clone(v) }; }
   async top(p, child, n) { this.ops.r++; const [q, k] = this._at(p), o = (q && q[k]) || {}; return Object.entries(o).map(([id, v]) => ({ id, ...clone(v) })).sort((a, b) => b[child] - a[child]).slice(0, n); }
 }
 

@@ -22,12 +22,12 @@
   M.ABIL = {
     emp: { name: 'EMP', type: 'A', icon: 'bolt', color: '#ffe14d', cd: 15, dur: 0, desc: 'Protivniku gasi Dash, combo i pojačanja' },
     frost: { name: 'Mraz', type: 'A', icon: 'freeze', color: '#8fe3ff', cd: 17, dur: 4, desc: 'Protivnik kliže i teže menja traku 4 s' },
-    drain: { name: 'Krađa', type: 'A', icon: 'magnet', color: '#ff6bf0', cd: 16, dur: 0, desc: 'Uzima protivniku do 15 novčića' },
+    drain: { name: 'Krađa', type: 'A', icon: 'magnet', color: '#ff6bf0', cd: 19, dur: 0, desc: 'Uzima protivniku do 10 novčića' },
     shield: { name: 'Štit', type: 'B', icon: 'shield', color: '#2ee6ff', cd: 18, dur: 5, desc: 'Upija jedan udar ili napad, 5 s' },
     boost: { name: 'Proboj', type: 'B', icon: 'dash', color: '#4dff9a', cd: 22, dur: 2, desc: 'Brz i neranjiv 2 s' },
     mirror: { name: 'Ogledalo', type: 'B', icon: 'retry', color: '#c9a2ff', cd: 14, dur: 3, desc: 'Vraća napad napadaču, 3 s' }
   };
-  M.IMMUNE = 6; M.HEAL_COINS = 40; M.DRAIN = 15; M.REVIVE_COINS = 12;
+  M.IMMUNE = 6; M.HEAL_COINS = 40; M.DRAIN = 10; M.REVIVE_COINS = 12;
   M.loadout = l => ({ a: M.ABIL[l && l.a] && M.ABIL[l.a].type === 'A' ? l.a : 'emp', b: M.ABIL[l && l.b] && M.ABIL[l.b].type === 'B' ? l.b : 'shield' });
 
   /* Rang: 7 liga po 3 stepena */

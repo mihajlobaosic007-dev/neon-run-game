@@ -9,11 +9,11 @@ class Match {
     Object.assign(this, { id: crypto.randomBytes(9).toString('base64url').replace(/[-_]/g, 'x'), mode: o.mode, ranked: !!o.ranked, cfg: o.cfg, log: o.log, send: o.send, onDone: o.done, src: o.src || null, state: 'WAITING', born: Date.now() });
     this.seed = o.seed !== undefined ? o.seed : crypto.randomInt(0, 4294967295); this.map = o.map || N.MAPS[crypto.randomInt(N.MAPS.length)].id;
     this.p = o.players.map((q, i) => Object.assign({}, q, { slot: i, loadout: M.loadout(q.loadout), sim: null, ready: false, on: true, conf: 0, want: 0, got: 0, ep: 0, lastT: 0, win: [], strikes: 0, out: '', outAt: 0, fx: [], fxn: 0, imm: 0, lastFx: null, dead: false, base: {} }));
-    this.startAt = 0; this.sub = 0; this.fin = 0; this.team = this.mode === 'coop' ? { en: 100, goals: 0, goal: null, next: 8, revive: {}, score: 0, last: 0 } : null;
+    this.lim = (o.cfg.limits || LIMIT)[o.mode] || LIMIT[o.mode]; this.startAt = 0; this.sub = 0; this.fin = 0; this.team = this.mode === 'coop' ? { en: 100, goals: 0, goal: null, next: 8, revive: {}, score: 0, last: 0 } : null;
   }
   who(uid) { return this.p.find(q => q.uid === uid); }
   all(ev, d) { for (const q of this.p) if (!q.gone) this.send(q.uid, ev, d); }
-  intro(q) { return { id: this.id, mode: this.mode, ranked: this.ranked, map: this.map, seed: this.seed, slot: q.slot, limit: LIMIT[this.mode], state: this.state, at: this.startAt, players: this.p.map(z => ({ slot: z.slot, pid: z.pid, name: z.name, skin: z.skin, level: z.level, tier: z.tier, loadout: z.loadout, ready: z.ready })) }; }
+  intro(q) { return { id: this.id, mode: this.mode, ranked: this.ranked, map: this.map, seed: this.seed, slot: q.slot, limit: this.lim, state: this.state, at: this.startAt, players: this.p.map(z => ({ slot: z.slot, pid: z.pid, name: z.name, skin: z.skin, level: z.level, tier: z.tier, loadout: z.loadout, ready: z.ready })) }; }
   open() { for (const q of this.p) this.send(q.uid, 'm:found', this.intro(q)); }
 
   ready(uid) { const q = this.who(uid); if (!q || this.state !== 'WAITING' || q.ready) return; q.ready = true; this.all('m:ready', { slot: q.slot }); if (this.p.every(z => z.ready)) this.go(); }
@@ -68,11 +68,11 @@ class Match {
   /* ── Zajednička energija, ciljevi i podizanje palih ── */
   co(now) {
     const T = this.team, s = Math.max(0, now / HZ), dt = Math.max(0, s - T.last); T.last = s; const act = this.p.filter(q => !q.out), up = act.filter(q => !q.sim.G.down && !q.dead), D = { coins: 0, perf: 0, near: 0, dodge: 0 };
-    for (const q of act) { const r = q.sim.G.run, b = q.base, c = Math.max(0, r.coins - (b.coins || 0)), pf = r.perfects - (b.pf || 0), nr = r.near - (b.nr || 0), ch = r.challenges - (b.ch || 0), hit = r.hits - (b.hit || 0), dg = r.dodged - (b.dg || 0); q.base = { coins: r.coins, pf: r.perfects, nr: r.near, ch: r.challenges, hit: r.hits, dg: r.dodged }; D.coins += c; D.perf += pf; D.near += nr; D.dodge += dg; T.en += (c * .7 + pf * 1.5 + nr * 1.5 + ch * 10 - hit * 9) / Math.sqrt(this.p.length / 2); }
+    for (const q of act) { const r = q.sim.G.run, b = q.base, c = Math.max(0, r.coins - (b.coins || 0)), pf = r.perfects - (b.pf || 0), nr = r.near - (b.nr || 0), ch = r.challenges - (b.ch || 0), hit = r.hits - (b.hit || 0), dg = r.dodged - (b.dg || 0); q.base = { coins: r.coins, pf: r.perfects, nr: r.near, ch: r.challenges, hit: r.hits, dg: r.dodged }; D.coins += c; D.perf += pf; D.near += nr; D.dodge += dg; T.en += (c * .7 + pf * 1.5 + nr * 1.5 + ch * 10 - hit * 6) / Math.sqrt(this.p.length / 2); }
     for (const q of act) { const R = T.revive; if (!q.sim.G.down) { if (R[q.slot] !== undefined && !q.fx.some(f => f.code === M.FX.revive && !f.done)) delete R[q.slot]; continue; } if (R[q.slot] === undefined) R[q.slot] = 0; if (R[q.slot] >= 1e3) continue; R[q.slot] += D.coins; if (R[q.slot] >= M.REVIVE_COINS && up.length) { R[q.slot] = 1e3; this.effect(q, 'revive', Math.floor(Math.max(...up.map(z => z.sim.G.dist))), null); this.all('m:ev', { k: 'revive', slot: q.slot }); } }
     if (T.goal) { T.goal.v += D[T.goal.k]; if (T.goal.v >= T.goal.n) { T.goals++; T.en += 25; for (const q of up) this.effect(q, 'gift', 0, null); this.all('m:ev', { k: 'goal', ok: true, t: M.GOALS[T.goal.k].text(T.goal.n) }); T.goal = null; T.next = s + 8; } else if (s > T.goal.end) { this.all('m:ev', { k: 'goal', ok: false }); T.goal = null; T.next = s + 6; } }
     else if (s > T.next) { const n = this.p.length, L = [['coins', 14 + 9 * n], ['perf', 1 + n], ['near', n], ['dodge', 10 + 9 * n]], [k, c] = L[crypto.randomInt(L.length)]; T.goal = { k, n: c, v: 0, end: s + 24 }; }
-    T.en = Math.min(100, T.en - dt * (3 + 6.5 * (1 - Math.exp(-s / 110)))); T.score = Math.floor(this.p.reduce((a, q) => a + q.sim.G.run.score, 0)) + T.goals * 1000; if (s < 5) T.en = Math.max(T.en, 60);
+    T.en = Math.min(100, T.en - dt * (1.6 + 5.6 * (1 - Math.exp(-s / 190)))); T.score = Math.floor(this.p.reduce((a, q) => a + q.sim.G.run.score, 0)) + T.goals * 1000; if (s < 5) T.en = Math.max(T.en, 60);
     return T.en <= 0 || !up.length;
   }
   teamView() { const T = this.team; return T ? { en: Math.max(0, Math.round(T.en)), sc: T.score, g: T.goal ? [T.goal.k, T.goal.n, Math.min(T.goal.v, T.goal.n), Math.max(0, Math.round(T.goal.end - T.last))] : 0, rv: Object.entries(T.revive).map(([k, v]) => [+k, Math.min(v, M.REVIVE_COINS)]), gn: T.goals } : undefined; }
@@ -82,10 +82,10 @@ class Match {
     const now = Date.now(); if (this.state === 'WAITING') { if (now - this.born > this.cfg.readyMs) this.cancel('noready', this.p.find(q => !q.ready)); return; }
     if (this.state === 'COUNTDOWN') { if (now >= this.startAt) this.state = 'PLAYING'; else return; } if (this.state !== 'PLAYING') return;
     const w = this.wall(now); for (const q of this.p) { this.advance(q, w); if (!q.out && !q.dead && w - q.conf > this.cfg.graceTicks) { this.leave(q.uid, 'timeout'); } }
-    const act = this.p.filter(q => !q.out), s = w / HZ; let end = !act.length || s > LIMIT[this.mode] + 15;
-    if (this.mode === 'race') { const f = act.filter(q => q.sim.G.finTick); if (f.length && !this.fin) { this.fin = Math.min(...f.map(q => q.sim.G.finTick)); this.all('m:ev', { k: 'last', s: 20 }); } if (f.length === act.length || (this.fin && w > this.fin + 20 * HZ && act.every(q => q.sim.G.finTick || q.conf > this.fin + 20 * HZ))) end = true; if (s > LIMIT.race) end = true; }
-    else if (this.mode === 'arena') { const T = LIMIT.arena * HZ, al = act.filter(q => !q.sim.G.outTick); if (al.length <= 1 && this.p.length > 1) { const last = Math.max(0, ...this.p.map(q => q.sim.G.outTick || q.outAt)); if (!al.length || al[0].conf >= last || al[0].sim.tick >= last) end = true; } if (al.length && al.every(q => q.conf >= T)) end = true; }
-    else if (act.length && this.co(w)) end = true; if (this.mode === 'coop' && s > LIMIT.coop) end = true;
+    const act = this.p.filter(q => !q.out), s = w / HZ; let end = !act.length || s > this.lim + 15;
+    if (this.mode === 'race') { const f = act.filter(q => q.sim.G.finTick); if (f.length && !this.fin) { this.fin = Math.min(...f.map(q => q.sim.G.finTick)); this.all('m:ev', { k: 'last', s: 20 }); } if (f.length === act.length || (this.fin && w > this.fin + 20 * HZ && act.every(q => q.sim.G.finTick || q.conf > this.fin + 20 * HZ))) end = true; if (s > this.lim) end = true; }
+    else if (this.mode === 'arena') { const T = this.lim * HZ, al = act.filter(q => !q.sim.G.outTick); if (al.length <= 1 && this.p.length > 1) { const last = Math.max(0, ...this.p.map(q => q.sim.G.outTick || q.outAt)); if (!al.length || al[0].conf >= last || al[0].sim.tick >= last) end = true; } if (al.length && al.every(q => q.conf >= T)) end = true; }
+    else if (act.length && this.co(w)) end = true; if (this.mode === 'coop' && s > this.lim) end = true;
     if (++this.sub % 2 === 0 || end) this.all('s', [now, this.p.map(q => [q.slot, ...q.sim.row(), q.ep, q.got]), this.teamView()]);
     if (end) this.finish(w);
   }
@@ -94,7 +94,7 @@ class Match {
     const cmp = (a, b) => { const x = key(a), y = key(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }, L = this.p.slice().sort(cmp); let pl = 1; const place = {}; L.forEach((q, i) => { if (i && cmp(L[i - 1], q) !== 0) pl = i + 1; place[q.slot] = this.mode === 'coop' ? 1 : pl; });
     // bez pobednika: svi su otišli, ili je neko ispao u prvih 10 s (prekid veze ne sme da odluči meč)
     const outs = this.p.filter(q => q.out), v = outs.length === this.p.length || (this.p.length === 2 && this.mode !== 'coop' && outs.some(q => q.outAt < 10 * HZ && q.out !== 'cheat'));
-    this.end({ id: this.id, mode: this.mode, ranked: this.ranked, map: this.map, seed: this.seed, ms: Math.max(0, Math.round((this.mode === 'race' ? Math.max(...this.p.map(q => q.sim.G.finTick || q.conf)) : Math.min(w, LIMIT[this.mode] * HZ)) / HZ * 1000)), void: v, team: this.team ? this.team.score : 0, goals: this.team ? this.team.goals : 0,
+    this.end({ id: this.id, mode: this.mode, ranked: this.ranked, map: this.map, seed: this.seed, ms: Math.max(0, Math.round((this.mode === 'race' ? Math.max(...this.p.map(q => q.sim.G.finTick || q.conf)) : Math.min(w, this.lim * HZ)) / HZ * 1000)), void: v, team: this.team ? this.team.score : 0, goals: this.team ? this.team.goals : 0,
       players: this.p.map(q => { const g = q.sim.G, r = g.run; return { uid: q.uid, slot: q.slot, name: q.name, place: place[q.slot], out: q.out, friend: q.friend, score: Math.floor(r.score), coins: r.coins, dist: Math.floor(g.dist), combo: r.combo, hits: r.hits, perf: r.perfects, near: r.near, ch: r.challenges, casts: r.casts, by: r.hitsBy, downs: r.downs, lives: g.lives, fin: g.finTick ? g.finTick / HZ : 0, alive: (g.outTick || q.conf) / HZ }; }) });
   }
   end(res) { for (const q of this.p) if (q.sim) { q.logN = q.sim.log.length; q.sim.free(); q.sim = null; } this.onDone(this, res); }
