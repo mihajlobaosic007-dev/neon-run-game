@@ -6,18 +6,19 @@
   const g = N.Game = { state: 'idle', run: null, track: null, p: null, boss: null };
 
   g.start = function (mode, opt = {}) {
-    const s = N.Save.data, day = N.utcDay(), cfg = mode === 'daily' ? N.dailyConfig(day) : null;
+    const mp = g.mp = opt.mp || null, s = N.Save.data, day = N.utcDay(), cfg = mode === 'daily' ? N.dailyConfig(day) : null;
     const seed = opt.seed !== undefined ? opt.seed : cfg ? cfg.seed : (Math.random() * 4294967296) >>> 0;
     const M = s.maps, world = opt.world !== undefined ? opt.world : cfg ? cfg.world : mode === 'boss' ? 0 : undefined, map = opt.map || (opt.tutorial ? 'city1' : undefined);
     g.mode = mode; g.mods = cfg ? cfg.mods : [];
     g.tut = !!opt.tutorial;
-    g.track = new N.Track({ seed, mode, world, map, recent: cfg ? [] : M.recent, recentCh: cfg ? [] : M.ch, mods: g.mods, level: s.level, tutorial: g.tut }); g.world = g.track.world; g.map = g.track.map; g.ch = null; g.rew = null; g.far = 0; g.grav = 1; g.ice = false; g.fly = 0; g.win = false;
+    g.track = new N.Track({ seed, mode, world, map, recent: cfg || mp ? [] : M.recent, recentCh: cfg || mp ? [] : M.ch, mods: g.mods, level: mp ? 10 : s.level, tutorial: g.tut }); g.world = g.track.world; g.map = g.track.map; g.ch = null; g.rew = null; g.far = 0; g.grav = 1; g.ice = false; g.fly = 0; g.win = false;
     g.dist = 0; g.speed = 0; g.time = 0; g.acc = 0; g.md = 0; g.ts = 1; g.stateT = 0; g.segI = -1; g.seg = null; g.ev = null; g.boss = null; g.hint = '';
     g.p = { lane: 1, from: 1, x: 0, px: 0, y: 0, py: 0, vy: 0, air: false, slide: 0, jumpBuf: 0, slideBuf: 0, laneT: -9, leftLane: 1, jumpT: -9, slideT: -9, h: H_STAND, ground: 0, lean: 0, bump: 0, run: 0, slam: false, fall: 0 };
     g.pow = {}; Object.keys(N.POWERS).forEach(k => { g.pow[k] = 0; });
     g.energy = 35; g.dashT = 0; g.grace = 0; g.chain = 0; g.mult = 1; g.comboT = 0; g.coinStreak = 0; g.coinT = 0; g.hitstop = 0;
-    g.clock = mode === 'time' ? 75 : mode === 'coin' ? 60 : 0; g.lives = mode === 'boss' ? 3 : 1; g.fuel = 100;
-    g.run = { mode, day, seed, score: 0, coins: 0, bonusCoins: 0, dist: 0, time: 0, dodged: 0, jumps: 0, slides: 0, dashes: 0, near: 0, perfects: 0, powers: 0, combo: 1, bosses: 0, bossSeen: 0, events: 0, cleanDist: 0, topSpeed: 0, worldsSeen: [N.WORLDS[g.world].id], mapsSeen: [g.map.id], map: g.map.id, challenges: 0, falls: 0, chs: [], hits: 0, cause: '', settled: false };
+    g.clock = mode === 'time' ? 75 : mode === 'coin' ? 60 : 0; g.lives = mode === 'boss' ? 3 : mp ? N.MP.LIVES[mode] || 1 : 1; g.fuel = 100;
+    g.tick = 0; g.cl = 0; g.finTick = 0; g.outTick = 0; g.down = false; g.catchTo = 0; g.frost = 0; g.mirror = 0; g.imm = 0; g.heal = 0; g.ab = mp && mode === 'arena' ? ['a', 'b'].map(k => ({ id: N.MP.loadout(mp.loadout)[k], cd: 6 })) : null;
+    g.run = { mode, day, seed, score: 0, coins: 0, bonusCoins: 0, dist: 0, time: 0, dodged: 0, jumps: 0, slides: 0, dashes: 0, near: 0, perfects: 0, powers: 0, combo: 1, bosses: 0, bossSeen: 0, events: 0, cleanDist: 0, topSpeed: 0, worldsSeen: [N.WORLDS[g.world].id], mapsSeen: [g.map.id], map: g.map.id, challenges: 0, falls: 0, chs: [], hits: 0, cause: '', settled: false }; if (mp) Object.assign(g.run, { mp: true, casts: 0, hitsBy: 0, downs: 0 });
     g.cleanFrom = 0; g.ghostRec = []; g.ghostT = 0;
     g.track.gen(AHEAD);
     g.speed = g.track.speedAt(0) * .6;
@@ -25,7 +26,7 @@
   };
 
   const now = () => g.time;
-  const running = () => g.state === 'run' && !g.rew;
+  const running = () => g.state === 'run' && !g.rew && !g.down && !g.catchTo;
 
   /* ── Komande igrača: primenjuju se odmah, bez čekanja na animaciju ── */
   g.move = d => {
@@ -43,7 +44,36 @@
     if (g.energy < 100 || g.dashT > 0) { N.emit('dashNo'); return false; }
     g.energy = 0; g.dashT = 1.05; g.run.dashes++; N.emit('dash'); return true;
   };
-  g.invuln = () => g.dashT > 0 || g.pow.dash > 0;
+  g.invuln = () => g.dashT > 0 || g.pow.dash > 0 || g.catchTo > 0;
+
+  /* ── Komande po broju: trka uživo ih beleži uz korak, da server može da ponovi istu trku ── */
+  g.input = code => { if (g.mp) { if (g.state !== 'run') return; if (g.onInput) g.onInput(g.tick, code); } g.apply(code); };
+  g.apply = (code, arg) => {
+    switch (code) { case 1: return g.move(-1); case 2: return g.move(1); case 3: return g.jump(); case 4: return g.slide(); case 5: return g.dash(); case 6: return cast(0); case 7: return cast(1); }
+    if (g.mp && code >= 20) effect(N.MP.FXN[code], arg || 0);
+  };
+  function cast(i) {
+    const a = g.ab && g.ab[i]; if (!a || !running()) return; if (a.cd > 0) { N.emit('abNo', i); return; }
+    const d = N.MP.ABIL[a.id]; a.cd = d.cd; g.run.casts++;
+    if (a.id === 'shield') g.pow.shield = Math.max(g.pow.shield, d.dur); else if (a.id === 'boost') { g.dashT = Math.max(g.dashT, d.dur); N.emit('dash'); } else if (a.id === 'mirror') g.mirror = d.dur;
+    N.emit('cast', a.id, i);
+  }
+  /* Dejstvo koje stiže sa servera: napad, oživljavanje, nagrada tima */
+  function effect(k, arg) {
+    const p = g.p; if (g.state !== 'run') return;
+    if (k === 'revive') { if (!g.down) return; g.down = false; g.lives = 2; g.grace = 2.5; p.fall = 0; p.y = Math.max(p.y, .1); p.vy = V0 * .7; p.air = true; if (arg > g.dist + 45) { g.catchTo = arg - 20; if (g.ch && g.ch.state !== 'done') { g.ch.state = 'done'; g.ch.paid = true; } } N.emit('revive', g.catchTo > 0); return; }
+    if (k === 'gift') { energy(100); g.pow.magnet = Math.max(g.pow.magnet, 6); N.emit('gift'); return; }
+    if (k === 'refund') { if (g.ab) g.ab[0].cd = Math.min(g.ab[0].cd, 3); N.emit('refund'); return; }
+    if (k === 'heal') { const c = Math.min(N.MP.DRAIN, arg); addCoins(c); heal(c); N.emit('stole', c); return; }
+    if (g.imm > 0) { N.emit('fxBlock', k, 'imm'); return; }
+    if (g.mirror > 0) { g.mirror = 0; g.imm = 1; N.emit('reflect', k); return; }
+    if (g.pow.shield > 0) { g.pow.shield = 0; g.imm = 2; N.emit('fxBlock', k, 'shield'); return; }
+    g.imm = N.MP.IMMUNE; g.run.hitsBy++;
+    if (k === 'emp') { g.energy = 0; breakCombo(); for (const q in g.pow) if (q !== 'shield' && g.pow[q] > 0) { g.pow[q] = 0; N.emit('powerEnd', q); } } else if (k === 'frost') g.frost = N.MP.ABIL.frost.dur;
+    else if (k === 'drain') { const c = Math.min(g.run.coins, N.MP.DRAIN); g.run.coins -= c; N.emit('drained', c); }
+    N.emit('attacked', k);
+  }
+  function heal(n) { if (g.mode !== 'arena') return; g.heal += n; if (g.heal >= N.MP.HEAL_COINS) { g.heal -= N.MP.HEAL_COINS; if (g.lives < N.MP.LIVES.arena) { g.lives++; N.emit('lifeUp'); } } }
   g.scoreMul = () => (g.mult + (g.pow.multi > 0 ? 2 : 0)) * (g.pow.double > 0 ? 2 : 1) * (g.ev && g.ev.id === 'double' ? 2 : 1);
   const score = (n, mul = true) => { const v = n * (mul ? g.scoreMul() : 1); g.run.score += v; return Math.round(v); };
   const energy = n => { const b = g.energy; g.energy = Math.min(100, g.energy + n); if (b < 100 && g.energy >= 100) N.emit('dashReady'); };
@@ -71,11 +101,15 @@
     if (g.mode === 'coin') { const c = Math.min(g.run.coins, Math.max(5, Math.floor(g.run.coins * .1))); g.run.coins -= c; return stumble(o, '−' + c); }
     if (g.mode === 'survival') { g.fuel -= 30; if (g.fuel > 0) return stumble(o, '−30%'); }
     if (g.mode === 'boss') { g.lives--; if (g.lives > 0) return stumble(o, '−1 ♥'); }
+    if (mp()) { if (g.mode === 'race') return stumble(o, 'SUDAR'); g.lives--; if (g.lives > 0) return stumble(o, '−1 ♥'); if (g.mode === 'coop') { stumble(o, ''); return goDown(); } g.outTick = g.tick; }
     if (pit) { g.p.fall = 1; g.p.vy = Math.min(g.p.vy, 0); }
     g.state = 'dying'; g.stateT = 0; N.emit('death', o, lost);
   }
   function stumble(o, txt) { g.grace = 1.3; g.hitstop = .07; g.speed *= .55; kill(o, 'hit'); if (o.y0 < -9) { const p = g.p; p.vy = V0; p.air = true; p.slide = 0; p.y = Math.max(p.y, .1); if (o.row && o.open) { p.lane = o.row.path; p.laneT = now(); } } N.emit('hurt', o, txt); }
   function endClean() { g.run.cleanDist = Math.max(g.run.cleanDist, g.dist - g.cleanFrom); g.cleanFrom = g.dist; }
+
+  const mp = () => !!g.mp;
+  function goDown() { g.down = true; g.run.downs++; g.dashT = 0; for (const k in g.pow) g.pow[k] = 0; N.emit('down'); }
 
   /* ── Pokretne prepreke ── */
   function moveObs(o, dt, frozen) {
@@ -139,13 +173,15 @@
 
   /* ── Izazovi: greška vraća na kontrolnu tačku, prolaz otvara nastavak staze ── */
   const finite = () => g.mode === 'classic' || g.mode === 'daily';
+  const lifeCh = () => g.mode === 'arena' && !!g.mp;
   g.triesLeft = () => (g.ch && finite() ? 3 - g.ch.tries : 0);
   function chFail(why) {
     const c = g.ch, p = g.p;
     if (g.pow.shield > 0 && why !== 'gate' && why !== 'miss') { g.pow.shield = 0; g.grace = 1.2; if (why === 'fall') { p.vy = V0; p.air = true; } N.emit('shieldHit', p); return; }
     c.tries++; g.run.falls++; g.run.hits++; endClean(); breakCombo(); if (g.ev) g.ev.failed = true; g.run.cause = 'ch_' + why; p.slide = 0;
-    if (g.mode === 'time') g.clock = Math.max(1, g.clock - 4); if (g.mode === 'survival') g.fuel = Math.max(5, g.fuel - 12); if (g.mode === 'course') g.run.score = Math.max(0, g.run.score - 150);
-    const dead = finite() && c.tries >= 3; if (why === 'fall') { p.fall = 1; p.vy = Math.min(p.vy, 0); p.air = true; }
+    if (g.mode === 'time') g.clock = Math.max(1, g.clock - 4); if (g.mode === 'survival') g.fuel = Math.max(5, g.fuel - 12); if (g.mode === 'course' || g.mode === 'race') g.run.score = Math.max(0, g.run.score - 150);
+    if (lifeCh()) { g.lives--; if (g.lives <= 0) g.outTick = g.tick; }
+    const dead = (finite() && c.tries >= 3) || (lifeCh() && g.lives <= 0); if (why === 'fall') { p.fall = 1; p.vy = Math.min(p.vy, 0); p.air = true; }
     N.emit('chFail', c, why, dead); if (dead) { g.state = 'dying'; g.stateT = 0; N.emit('death', { t: 'ch_' + why, k: 'X', row: null }, 1); return; }
     g.rew = { t: 0, dur: why === 'fall' ? .8 : .95, why };
   }
@@ -153,7 +189,7 @@
     const R = g.rew, p = g.p, c = g.ch; R.t += dt; g.time += dt; g.run.time += dt;
     if (R.why === 'fall') { p.vy -= G * dt; p.y += p.vy * dt; g.dist += g.speed * dt * .35; } else { const k = Math.max(0, 1 - R.t / .5); g.dist -= 11 * k * dt; p.y = Math.max(0, p.y + (6 * k - 3) * dt); }
     if (R.t < R.dur) return;
-    g.rew = null; g.dist = c.cp; p.lane = 1; p.x = p.px = 0; p.y = p.py = 0; p.vy = 0; p.air = false; p.fall = 0; p.lean = 0; p.laneT = -9; p.jumpBuf = p.slideBuf = 0; g.speed = c.v; g.cleanFrom = g.dist; N.Challenge.reset(c); c.shown = false; N.emit('respawn', c);
+    g.rew = null; g.dist = c.cp; p.lane = 1; p.x = p.px = 0; p.y = p.py = 0; p.vy = 0; p.air = false; p.fall = 0; p.lean = 0; p.laneT = -9; p.jumpBuf = p.slideBuf = 0; g.speed = c.v; g.cleanFrom = g.dist; N.Challenge.reset(c); c.shown = false; if (mp() && !lifeCh() && c.tries >= 3) { c.state = 'done'; c.paid = true; N.emit('chSkip', c); } // uživo niko ne ostaje zaglavljen N.emit('respawn', c);
   }
   function chStep(dt) {
     const c = g.ch; if (!c) return; const w = N.Challenge.step(c, g, dt); if (w) return chFail(w);
@@ -172,7 +208,7 @@
       if (s.k === 'event') { g.ev = { id: s.ev, z0: s.z0, z1: s.z1, failed: false }; N.emit('event', s.ev); }
       else if (s.k === 'boss') bossStart(s);
       else if (s.k === 'ch') g.ch = s.ch;
-      else if (s.k === 'finish') { g.win = true; const t = Math.max(0, 200 - g.time) * 12, f = Math.max(0, 1500 - g.run.falls * 250); g.run.bonusCoins += 40; g.run.finished = 1; score(t + f, false); g.run.cause = 'finish'; g.state = 'ending'; g.stateT = -1.6; g.p.slide = 0; N.emit('finish', { time: Math.round(t), clean: f }); return; }
+      else if (s.k === 'finish') { g.win = true; g.finTick = g.tick; const t = Math.max(0, 200 - g.time) * 12, f = Math.max(0, 1500 - g.run.falls * 250); g.run.bonusCoins += 40; g.run.finished = 1; score(t + f, false); g.run.cause = 'finish'; g.state = 'ending'; g.stateT = -1.6; g.p.slide = 0; N.emit('finish', { time: Math.round(t), clean: f }); return; }
       else if (s.k === 'over') N.emit('overdrive');
       else if (s.k === 'gate') { g.world = s.world; g.map = N.mapById(s.map); if (!g.run.mapsSeen.includes(s.map)) g.run.mapsSeen.push(s.map); const id = N.WORLDS[s.world].id; if (!g.run.worldsSeen.includes(id)) g.run.worldsSeen.push(id); score(200, false); N.emit('world', s.world, false); N.emit('map', g.map, false); }
     }
@@ -209,15 +245,18 @@
       if (g.stateT > (g.state === 'dying' ? 1.15 : 1.3)) over(); return;
     }
     if (g.rew) { rewind(dt); return; }
+    if (g.down) { g.speed = N.damp(g.speed, 0, 5, dt); g.time += dt; p.px = p.x; return; }
     g.ts = N.damp(g.ts, g.pow.slow > 0 ? .58 : 1, 9, dt);
     const Z = g.track.zones; g.ice = false; g.grav = 1; const wasFly = g.fly; g.fly = 0; for (let i = 0; i < Z.length; i++) { const q = Z[i]; if (g.dist < q.z0 || g.dist >= q.z1) continue; if (q.k === 'ice') g.ice = true; else if (q.k === 'lowg') g.grav = .55; else if (q.k === 'fly') g.fly = N.clamp((g.dist - q.z0) / (q.z1 - q.z0), .001, 1); }
+    if (g.catchTo > 0) { if (g.dist >= g.catchTo) { g.catchTo = 0; g.grace = Math.max(g.grace, 2); } else g.fly = .5; }
+    if (g.frost > 0) { g.ice = true; g.frost -= dt; }
     if (g.fly && !wasFly) { p.slide = 0; N.emit('fly', true); }
     const sdt = dt * g.ts; g.time += dt; g.run.time += dt;
 
     /* brzina i put */
     const mul = g.seg && g.dist < g.seg.z1 ? g.seg.mul : 1; g.track.mul = mul; const base = g.ch && g.dist < g.ch.last && g.ch.state !== 'done' ? g.ch.v : g.track.speedAt(g.dist); g.track.mul = 1;
     g.speed = N.damp(g.speed, base, 2.2, dt);
-    const boost = g.pow.dash > 0 ? 1.55 : g.dashT > 0 ? 1.7 : 1, dz = g.speed * boost * sdt;
+    const boost = g.catchTo > 0 ? 2.6 : g.frost > 0 && !g.invuln() ? .8 : g.pow.dash > 0 ? 1.55 : g.dashT > 0 ? 1.7 : 1, dz = g.speed * boost * sdt;
     g.dist += dz; if (!frozen) g.md += dz; g.run.dist = g.dist; g.run.topSpeed = Math.max(g.run.topSpeed, g.speed * 3.6);
     p.run += dz; if (g.dist > g.far) { score(g.dist - g.far); g.far = g.dist; }
     g.track.gen(g.dist + AHEAD); segments();
@@ -243,7 +282,7 @@
     for (let i = 0; i < O.n; i++) {
       const o = O.a[i]; if (o.z - g.dist > AHEAD) continue;
       moveObs(o, sdt, frozen);
-      if (o.rel < 1 && collide(o, frozen)) {
+      if (o.rel < 1 && !g.catchTo && collide(o, frozen)) {
         if (o.side && o.rel < -.9) { if (g.invuln()) kill(o, 'dash'); else bounce(o); } else { hit(o); if (g.state !== 'run') return; }
       }
     }
@@ -273,7 +312,7 @@
       if (mag && dz2 < 20 && dz2 > -2) c.mag = 1;
       if (c.mag) { c.mag += dt * 5; const k = 1 - Math.exp(-c.mag * 3.2 * dt * 3); c.x += (p.x - c.x) * k; c.y += (p.y + .9 - c.y) * k; c.z += (g.dist + .2 - c.z) * k; }
       if (Math.abs(c.z - g.dist) < .85 && Math.abs(c.x - p.x) < .85 && c.y > p.y - .35 && c.y < p.y + 2.2) {
-        c.dead = true; g.coinStreak = now() - g.coinT < 1.1 ? g.coinStreak + 1 : 0; g.coinT = now(); addCoins(1); score(5); energy(.9); g.comboT = Math.min(1, g.comboT + .05); N.emit('coin', c, g.coinStreak);
+        c.dead = true; g.coinStreak = now() - g.coinT < 1.1 ? g.coinStreak + 1 : 0; g.coinT = now(); addCoins(1); heal(1); score(5); energy(.9); g.comboT = Math.min(1, g.comboT + .05); N.emit('coin', c, g.coinStreak);
       }
     }
     const I = g.track.items;
@@ -282,7 +321,8 @@
     /* tajmeri */
     for (const k in g.pow) if (g.pow[k] > 0) { g.pow[k] -= dt; if (g.pow[k] <= 0) { g.pow[k] = 0; if (k === 'dash') g.grace = Math.max(g.grace, .9); N.emit('powerEnd', k); } }
     if (g.dashT > 0) { g.dashT -= dt; if (g.dashT <= 0) { g.grace = Math.max(g.grace, .7); N.emit('dashEnd'); } }
-    if (g.grace > 0) g.grace -= dt;
+    if (g.grace > 0) g.grace -= dt; if (g.imm > 0) g.imm -= dt; if (g.mirror > 0) g.mirror -= dt;
+    if (g.ab) for (const a of g.ab) if (a.cd > 0) { a.cd -= dt; if (a.cd <= 0) { a.cd = 0; N.emit('abReady', a.id); } }
     if (g.mult > 1 && g.pow.multi <= 0) { g.comboT -= dt / (6.4 - g.mult * .38) * (g.mods.includes('combo') ? 1.6 : 1); if (g.comboT <= 0) { const m = g.mult - 1; g.mult = m; g.chain = N.COMBO_STEPS[m - 1]; g.comboT = m > 1 ? 1 : 0; N.emit('comboDrop', m); } }
     bossStep(sdt, frozen);
 
@@ -296,6 +336,7 @@
 
   /* Poziva se jednom po frejmu. Isti rezultat na 30, 60 i 120 Hz. */
   g.update = dt => {
+    if (g.mp) { if (g.drive) g.drive(dt); return; } // korake određuje sat meča (js/net/match.js)
     if (!['run', 'dying', 'ending'].includes(g.state)) return;
     g.acc += Math.min(dt, .1);
     while (g.acc >= STEP) {
@@ -304,6 +345,8 @@
     }
     if (g.track) { g.cl = (g.cl || 0) + dt; if (g.cl > .25) { g.cl = 0; g.track.clean(g.dist); } }
   };
+  /* Trka uživo: korak po korak, uvek isti rezultat za iste komande */
+  g.stepTick = () => { g.tick++; if (!g.track || g.state === 'over' || g.state === 'idle') return; g.prevDist = g.dist; g.p.px = g.p.x; g.p.py = g.p.y; step(STEP); if (g.tick % 30 === 0) g.track.clean(g.dist); };
   g.pause = () => { if (g.state !== 'run') return false; g.state = 'pause'; N.emit('pause'); return true; };
   g.resume = () => { if (g.state === 'pause') { g.state = 'run'; g.acc = 0; N.emit('resume'); } };
   g.abort = () => { if (g.state === 'pause') { g.run.cause = 'quit'; over(); } };

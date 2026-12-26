@@ -40,7 +40,9 @@
     survival: { v: z => 15 + 17 * (1 - Math.exp(-z / 1900)), d: z => .18 + .8 * (1 - Math.exp(-z / 1800)) },
     boss: { v: z => 15 + 12 * (1 - Math.exp(-z / 4200)), d: z => .22 + .6 * (1 - Math.exp(-z / 4200)) }
   };
-  PROFILE.daily = PROFILE.course = PROFILE.classic;
+  PROFILE.daily = PROFILE.course = PROFILE.race = PROFILE.classic;
+  PROFILE.arena = { v: z => 16 + 14 * (1 - Math.exp(-z / 1500)), d: z => .16 + .75 * (1 - Math.exp(-z / 1500)) };
+  PROFILE.coop = { v: z => 14.5 + 14 * (1 - Math.exp(-z / 2400)), d: z => .1 + .75 * (1 - Math.exp(-z / 2400)) };
 
   N.Track = class {
     constructor(o) { // {seed, mode, map, recent, mods, level, tutorial}
@@ -49,7 +51,7 @@
       this.path = new N.Path(); this.holes = []; this.zones = []; this.splits = []; this.lastCh = (o.recentCh || []).slice(); this.mv = MOVE; this.grav = 1; this.mir = 1; this.round = 0;
       this.prof = PROFILE[o.mode];
       // iskusniji igrači preskaču najsporiji deo zagrevanja; izazov je isti za sve
-      this.offset = o.mode === 'classic' ? Math.min(o.level || 1, 25) * 14 : o.mode === 'daily' ? 200 : o.mode === 'course' ? 500 + (this.map.diff - 1) * 900 : 0;
+      this.offset = o.mode === 'classic' ? Math.min(o.level || 1, 25) * 14 : o.mode === 'daily' ? 200 : o.mode === 'course' || o.mode === 'race' ? 500 + (this.map.diff - 1) * 900 : 0;
       this.obs = new Pool(() => ({})); this.coins = new Pool(() => ({})); this.items = new Pool(() => ({})); this.rows = [];
       this.segs = []; this.gates = [{ z: -1e9, world: this.world, map: this.map, tr: '' }]; this.zones.push({ k: 'arch', z0: 14, z1: 16, map: this.map }); this.queue = [];
       this.z = 34; this.t = 0; this.ready = [0, 0, 0]; this.lane = 1; this.laneReady = 0;
@@ -69,7 +71,7 @@
       if (o.short) { const S = seq.filter(q => q.t === 'S'), i = this.rng.int(0, S.length - o.short); seq = S.slice(i, i + o.short); if (o.ch) seq.splice(1, 0, { t: 'C' }); }
       for (const q of seq) {
         if (q.t === 'E') { if (o.ev) yield { k: 'event', ev: this.pickEvent() }; }
-        else if (q.t === 'C') { if (ch < o.ch) { ch++; yield { k: 'ch', id: this.pickCh(m), lvl: N.clamp(m.diff - 1 + Math.floor((this.round + ch) / 2) + (this.mode === 'course' ? 1 : 0), 1, 3) }; } else yield { k: 'normal', sec: 5 }; }
+        else if (q.t === 'C') { if (ch < o.ch) { ch++; yield { k: 'ch', id: this.pickCh(m), lvl: N.clamp(m.diff - 1 + Math.floor((this.round + ch) / 2) + (this.mode === 'course' || this.mode === 'race' ? 1 : 0), 1, 3) }; } else yield { k: 'normal', sec: 5 }; }
         else yield { k: 'sec', q, mir: flip };
         if (o.coins) yield { k: 'coins', sec: 5 };
       }
@@ -88,6 +90,10 @@
     *plan_coin() { while (true) { yield { k: 'coins', sec: 6 }; yield* this.stage({ short: 2, ch: 0, coins: true }); yield this.next(); } }
     *plan_survival() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'over', sec: 8 }; yield this.next(); } }
     *plan_boss() { const o = [['sentinel', 0], ['titan', 6], ['firewall', 5], ['guardian', 7]]; let n = 0; while (true) { const [b, w] = o[n % 4]; if (n) yield this.next(w); yield* this.stage({ short: n ? 2 : 1, ch: 0 }); yield { k: 'rest', sec: 1.6 }; yield { k: 'boss', boss: b, round: n }; n++; } }
+    *plan_race() { yield* this.plan_course(); }
+    // bez bosova: pobeda nad bosom skraćuje stazu, a ovde svi moraju da imaju istu
+    *plan_arena() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'over', sec: 7 }; yield this.next(); } }
+    *plan_coop() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'coins', sec: 5 }; yield this.next(); } }
     *plan_course() { yield* this.stage({ ch: 3 }); yield { k: 'finish' }; while (true) yield { k: 'rest', sec: 3 }; }
 
     gen(until) { while (this.z < until) this.genSeg(this.queue.shift() || this.plan.next().value); }

@@ -2,7 +2,7 @@
 'use strict';
 window.NR = window.NR || {};
 (function (N) {
-  N.VERSION = '3.0.0';
+  N.VERSION = '4.0.0';
 
   N.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   N.lerp = (a, b, t) => a + (b - a) * t;
@@ -40,7 +40,8 @@ window.NR = window.NR || {};
   /* Mali event bus */
   const subs = {};
   N.on = (e, f) => { (subs[e] = subs[e] || []).push(f); };
-  N.emit = (e, a, b) => { const l = subs[e]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); };
+  N.quiet = false; // brzo ponavljanje meča posle prekida: bez zvuka i efekata
+  N.emit = (e, a, b) => { if (N.quiet) return; const l = subs[e]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); };
 
   /* Formatiranje */
   N.fmt = n => String(Math.floor(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

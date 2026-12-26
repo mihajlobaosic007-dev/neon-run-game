@@ -1,0 +1,24 @@
+{
+  "name": "neon-run-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multiplayer server za NEON RUN",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node src/dev.js",
+    "test": "node --test test/",
+    "load": "node test/load.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
