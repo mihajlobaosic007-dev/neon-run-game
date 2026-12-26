@@ -14,7 +14,7 @@
 
   M.MODES = {
     race: { name: 'Trka uživo', tag: '1 na 1 · rangirano', icon: 'flag', color: '#22e6ff', min: 2, max: 2, desc: 'Ista mapa, ista staza. Prvi na cilju pobeđuje.', rules: ['Sudar usporava, ne izbacuje', 'Pad u izazovu te vraća na kontrolnu tačku', 'Pobeda donosi rang poene'] },
-    coop: { name: 'Zajedno', tag: '2–4 igrača', icon: 'heart', color: '#4dff9a', min: 2, max: 4, desc: 'Jedna energija za ceo tim. Izdržite što duže.', rules: ['Novčići i dobri potezi pune zajedničku energiju', 'Ko izgubi tri života čeka pomoć: ekipa ga diže novčićima', 'Tim ispada kad nestane energije ili kad svi padnu'] },
+    coop: { name: 'Zajedno', tag: '2–4 igrača', icon: 'heart', color: '#4dff9a', min: 2, max: 4, desc: 'Jedna energija za ceo tim. Izdržite što duže.', rules: ['Novčići i dobri potezi pune zajedničku energiju', 'Ko izgubi tri života čeka pomoć: ekipa ga diže, a novčići to ubrzavaju', 'Tim ispada kad nestane energije ili kad svi padnu'] },
     arena: { name: 'Arena', tag: '2–6 igrača · rangirano', icon: 'bolt', color: '#ff5a3c', min: 2, max: 6, desc: 'Tri života i dve sposobnosti. Ostani poslednji.', rules: ['Biraš jedan napad i jednu odbranu', 'Sve sposobnosti su besplatne za sve', '40 novčića vraća jedan život'] }
   };
 
