@@ -2,7 +2,7 @@
 'use strict';
 window.NR = window.NR || {};
 (function (N) {
-  N.VERSION = '4.0.0';
+  N.VERSION = '4.0.1';
 
   N.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   N.lerp = (a, b, t) => a + (b - a) * t;
