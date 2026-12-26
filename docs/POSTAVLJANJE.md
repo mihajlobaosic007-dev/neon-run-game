@@ -1,6 +1,6 @@
 # Kako da uključiš igru uživo
 
-Igra radi i bez ovoga: dok ne završiš korake, dugme UŽIVO kaže da igra uživo još nije uključena, a sve ostalo radi kao i do sada. Idi redom. **Redosled je važan.**
+Igra radi i bez ovoga: dok ne završiš korake, dugme UŽIVO kaže da igra više igrača još nije uključena, a sve ostalo radi kao i do sada. Idi redom. **Redosled je važan.**
 
 ## 1. Firebase: prijava igrača
 
@@ -24,7 +24,7 @@ Napravi čist paket, bez nepotrebnih fajlova. U folderu igre pokreni:
 git archive --format=zip -o ..\neon-run-4.zip multiplayer
 ```
 
-Raspakuj `neon-run-4.zip` i sadržaj otpremi u repozitorijum `neon-run-game`, kao i prošli put. Sajt prima najviše 100 fajlova odjednom, pa folder `server` otpremi zasebno. Ako si posle pravljenja paketa menjao `js/config.js`, otpremi i svoju izmenjenu verziju tog fajla.
+Raspakuj `neon-run-4.zip` i sadržaj otpremi u repozitorijum `neon-run-game`, kao i prošli put. Paket ima oko 90 fajlova, a sajt prima najviše 100 odjednom. Ako si posle pravljenja paketa menjao `js/config.js`, otpremi i svoju izmenjenu verziju tog fajla.
 
 ## 4. Server
 
@@ -71,8 +71,8 @@ Ako pravila objaviš pre koraka 1 i 3, novi rezultati se odbijaju dok ih ne zavr
 
 | Vidiš | Uzrok |
 |---|---|
-| „Igra uživo još nije uključena“ | prazan `serverUrl` ili `firebaseApiKey` |
-| Stalno „Povezivanje sa serverom“ | server spava (sačekaj minut), ili adresa igre nije u `ALLOWED_ORIGINS` |
+| „Igra više igrača još nije uključena na ovoj adresi“ | prazan `serverUrl` ili `firebaseApiKey` |
+| Stalno piše da se povezuje sa serverom | server spava (sačekaj minut), ili adresa igre nije u `ALLOWED_ORIGINS` |
 | Server se gasi i piše „Nedostaju podešavanja“ | u poruci piše koja vrednost fali |
 | Svi dobijaju grešku prijave | Anonymous nije uključen, ili je `FIREBASE_PROJECT_ID` pogrešan |
 
