@@ -8,7 +8,7 @@
   L.me = () => L.m && L.m.players[L.m.slot];
 
   L.found = m => { L.m = m; L.on = true; L.st = 'found'; L.team = null; L.end = null; L.lag = 0; L.opp = m.players.map(p => ({ slot: p.slot, name: p.name, skin: p.skin, me: p.slot === m.slot, on: true, out: '', a: [], d: 0, x: 0, y: 0, dt: 0, seen: false, score: 0, coins: 0, lives: N.MP.LIVES[m.mode], fl: 0, tick: 0 })); };
-  function begin() { sent = []; n0 = 0; ep = 0; fxq = []; dirty = false; G.onInput = null; G.start(L.m.mode, { seed: L.m.seed, map: L.m.map, mp: { loadout: L.me().loadout } }); G.drive = L.drive; G.onInput = (t, c) => { sent.push([t, c]); dirty = true; }; }
+  function begin() { sent = []; n0 = 0; ep = 0; fxq = []; dirty = false; G.onInput = null; G.start(L.m.mode, { seed: L.m.seed, map: L.m.map, mp: { loadout: L.me().loadout } }); G.drive = L.drive; G.hold = true; G.onInput = (t, c) => { sent.push([t, c]); dirty = true; }; }
   L.go = d => { if (!L.m) return; L.m.at = d.at; L.st = 'count'; begin(); };
   /* Vraćanje u meč (osvežena stranica ili neslaganje): ponovi ceo zapis pa stigni sadašnjost */
   L.sync = d => {
@@ -26,7 +26,7 @@
   }
   /* Poziva se svakog kadra umesto običnog koraka igre */
   L.drive = () => {
-    if (!L.on || L.st === 'end') return; const to = tickNow(); L.left = -to / HZ; if (to < 0) { return; } if (L.st === 'count') { L.st = 'play'; N.emit('live:start'); }
+    if (!L.on || L.st === 'end') return; const to = tickNow(); L.left = -to / HZ; if (to < 0) { return; } G.hold = false; if (L.st === 'count') { L.st = 'play'; N.emit('live:start'); }
     const gap = to - G.tick, cap = Math.min(to, G.tick + 1200); if (gap > 90) N.quiet = true;
     try { while (G.tick < cap) { while (fxq.length) { const f = fxq.shift(); sent.push([G.tick, f.c, f.id]); dirty = true; const q = N.quiet; N.quiet = false; G.apply(f.c, f.arg); N.quiet = q; } tick1(); } } finally { N.quiet = false; }
     G.acc = 0; flush(false);

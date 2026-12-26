@@ -6,5 +6,7 @@
 window.NR = window.NR || {};
 window.NR.CONFIG = {
   firebaseUrl: 'https://neon-run-f3c89-default-rtdb.europe-west1.firebasedatabase.app',
-  firebaseApiKey: ''
+  firebaseApiKey: '',
+  // Adresa servera za igru više igrača, npr. 'https://neon-run.onrender.com' (docs/POSTAVLJANJE.md). Prazno = isključeno.
+  serverUrl: ''
 };

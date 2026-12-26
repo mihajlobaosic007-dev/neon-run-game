@@ -158,7 +158,7 @@
   P.runXP = run => Math.round((run.dist / 14 + Math.sqrt(run.score) * 1.1 + run.bosses * 60 + run.events * 20 + (run.challenges || 0) * 25 + run.perfects + run.near * 2) * N.MODES[run.mode].xpMul);
   P.metric = run => Math.floor(run[N.MODES[run.mode].metric] || 0);
   // Ako se kartica zatvori usred trke, novčići se ne gube: čekaju u `pending`
-  P.stash = run => { if (run.settled) return; D().pending = { coins: P.runCoins(run), xp: P.runXP(run) }; N.Save.write(); };
+  P.stash = run => { if (run.settled || run.mp) return; D().pending = { coins: P.runCoins(run), xp: P.runXP(run) }; N.Save.write(); };
   P.recoverPending = () => {
     const p = D().pending; if (!p) return 0;
     D().pending = null; const c = P.addCoins(p.coins); P.addXP(p.xp); P.checkAll(); N.Save.write(); return c;

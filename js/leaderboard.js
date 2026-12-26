@@ -15,19 +15,7 @@
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { kind: r.status === 401 || r.status === 403 ? 'denied' : 'error', status: r.status });
     return r.json();
   }
-  const post = b => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-
-  /* Anonimna prijava daje svakom igraču identitet koji drugi ne mogu da koriste */
-  async function token() {
-    if (!C.firebaseApiKey) return null;
-    if (B.auth && B.auth.exp > Date.now() + 60e3) return B.auth;
-    let rt = null; try { rt = localStorage.getItem('neonAuth'); } catch (e) { console.warn('[board]', e.message); }
-    let a;
-    if (rt) { try { const r = await req('https://securetoken.googleapis.com/v1/token?key=' + C.firebaseApiKey, post({ grant_type: 'refresh_token', refresh_token: rt })); a = { id: r.user_id, tok: r.id_token, rt: r.refresh_token, exp: Date.now() + r.expires_in * 1000 }; } catch (e) { if (e.kind === 'offline') throw e; console.warn('[board] obnova prijave:', e.message); } }
-    if (!a) { const r = await req('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + C.firebaseApiKey, post({ returnSecureToken: true })); a = { id: r.localId, tok: r.idToken, rt: r.refreshToken, exp: Date.now() + r.expiresIn * 1000 }; }
-    try { localStorage.setItem('neonAuth', a.rt); } catch (e) { console.warn('[board]', e.message); }
-    return (B.auth = a);
-  }
+  const token = async () => (B.auth = await N.Auth.get()); // js/auth.js: anonimna prijava, isti identitet i za rang listu i za mečeve
   B.myId = () => (B.auth ? B.auth.id : D().playerId);
 
   const clean = (id, v, old) => {

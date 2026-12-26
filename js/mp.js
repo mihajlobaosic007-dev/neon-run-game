@@ -40,7 +40,7 @@
   const Q = (id, icon, s, n, coins, xp, text) => ({ id, icon, s, n, coins, xp, text });
   M.DAILY = [
     Q('play3', 'flag', 'm', 3, 90, 130, 'Odigraj 3 meča'), Q('win2', 'trophy', 'w', 2, 120, 160, 'Pobedi u 2 meča'), Q('friend', 'heart', 'fr', 1, 90, 130, 'Odigraj meč sa prijateljem'), Q('coop120', 'clock', 'coopT', 120, 110, 150, 'Preživi ukupno 2 min u modu Zajedno'),
-    Q('coins150', 'coin', 'coins', 150, 90, 120, 'Sakupi 150 novčića u mečevima'), Q('abil6', 'bolt', 'ab', 6, 110, 150, 'Iskoristi 6 sposobnosti u Areni'), Q('score', 'star', 'score', 6000, 100, 140, 'Osvoji ukupno 6.000 poena u mečevima'), Q('perfect', 'check', 'perf', 12, 100, 130, 'Napravi 12 savršenih poteza u mečevima')
+    Q('coins150', 'coin', 'coins', 150, 90, 120, 'Sakupi 150 novčića u mečevima'), Q('abil6', 'bolt', 'ab', 6, 110, 150, 'Iskoristi 6 sposobnosti u Areni'), Q('score', 'star', 'score', 6000, 100, 140, 'Osvoji ukupno 6.000 poena u mečevima'), Q('perfect', 'gem', 'perf', 12, 100, 130, 'Napravi 12 savršenih poteza u mečevima')
   ];
   M.WEEKLY = [
     Q('wplay', 'flag', 'm', 15, 400, 600, 'Odigraj 15 mečeva'), Q('wwin', 'trophy', 'w', 8, 500, 700, 'Pobedi u 8 mečeva'), Q('wcoop', 'clock', 'coopT', 900, 450, 650, 'Preživi ukupno 15 min u modu Zajedno'), Q('warena', 'bolt', 'arena', 6, 450, 650, 'Odigraj 6 Arena mečeva'), Q('wfriend', 'heart', 'fr', 5, 450, 650, 'Odigraj 5 mečeva sa prijateljima'), Q('wchal', 'map', 'ch', 12, 400, 600, 'Savladaj 12 izazova u mečevima')

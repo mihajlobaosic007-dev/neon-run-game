@@ -9,7 +9,7 @@
     const mp = g.mp = opt.mp || null, s = N.Save.data, day = N.utcDay(), cfg = mode === 'daily' ? N.dailyConfig(day) : null;
     const seed = opt.seed !== undefined ? opt.seed : cfg ? cfg.seed : (Math.random() * 4294967296) >>> 0;
     const M = s.maps, world = opt.world !== undefined ? opt.world : cfg ? cfg.world : mode === 'boss' ? 0 : undefined, map = opt.map || (opt.tutorial ? 'city1' : undefined);
-    g.mode = mode; g.mods = cfg ? cfg.mods : [];
+    g.hold = false; g.mode = mode; g.mods = cfg ? cfg.mods : [];
     g.tut = !!opt.tutorial;
     g.track = new N.Track({ seed, mode, world, map, recent: cfg || mp ? [] : M.recent, recentCh: cfg || mp ? [] : M.ch, mods: g.mods, level: mp ? 10 : s.level, tutorial: g.tut }); g.world = g.track.world; g.map = g.track.map; g.ch = null; g.rew = null; g.far = 0; g.grav = 1; g.ice = false; g.fly = 0; g.win = false;
     g.dist = 0; g.speed = 0; g.time = 0; g.acc = 0; g.md = 0; g.ts = 1; g.stateT = 0; g.segI = -1; g.seg = null; g.ev = null; g.boss = null; g.hint = '';
@@ -47,7 +47,7 @@
   g.invuln = () => g.dashT > 0 || g.pow.dash > 0 || g.catchTo > 0;
 
   /* ── Komande po broju: trka uživo ih beleži uz korak, da server može da ponovi istu trku ── */
-  g.input = code => { if (g.mp) { if (g.state !== 'run') return; if (g.onInput) g.onInput(g.tick, code); } g.apply(code); };
+  g.input = code => { if (g.mp) { if (g.state !== 'run' || g.hold) return; if (g.onInput) g.onInput(g.tick, code); } g.apply(code); };
   g.apply = (code, arg) => {
     switch (code) { case 1: return g.move(-1); case 2: return g.move(1); case 3: return g.jump(); case 4: return g.slide(); case 5: return g.dash(); case 6: return cast(0); case 7: return cast(1); }
     if (g.mp && code >= 20) effect(N.MP.FXN[code], arg || 0);
@@ -189,7 +189,7 @@
     const R = g.rew, p = g.p, c = g.ch; R.t += dt; g.time += dt; g.run.time += dt;
     if (R.why === 'fall') { p.vy -= G * dt; p.y += p.vy * dt; g.dist += g.speed * dt * .35; } else { const k = Math.max(0, 1 - R.t / .5); g.dist -= 11 * k * dt; p.y = Math.max(0, p.y + (6 * k - 3) * dt); }
     if (R.t < R.dur) return;
-    g.rew = null; g.dist = c.cp; p.lane = 1; p.x = p.px = 0; p.y = p.py = 0; p.vy = 0; p.air = false; p.fall = 0; p.lean = 0; p.laneT = -9; p.jumpBuf = p.slideBuf = 0; g.speed = c.v; g.cleanFrom = g.dist; N.Challenge.reset(c); c.shown = false; if (mp() && !lifeCh() && c.tries >= 3) { c.state = 'done'; c.paid = true; N.emit('chSkip', c); } // uživo niko ne ostaje zaglavljen N.emit('respawn', c);
+    g.rew = null; g.dist = c.cp; p.lane = 1; p.x = p.px = 0; p.y = p.py = 0; p.vy = 0; p.air = false; p.fall = 0; p.lean = 0; p.laneT = -9; p.jumpBuf = p.slideBuf = 0; g.speed = c.v; g.cleanFrom = g.dist; N.Challenge.reset(c); c.shown = false; if (mp() && !lifeCh() && c.tries >= 3) { c.state = 'done'; c.paid = true; N.emit('chSkip', c); } N.emit('respawn', c); // uživo niko ne ostaje zaglavljen
   }
   function chStep(dt) {
     const c = g.ch; if (!c) return; const w = N.Challenge.step(c, g, dt); if (w) return chFail(w);
@@ -336,7 +336,7 @@
 
   /* Poziva se jednom po frejmu. Isti rezultat na 30, 60 i 120 Hz. */
   g.update = dt => {
-    if (g.mp) { if (g.drive) g.drive(dt); return; } // korake određuje sat meča (js/net/match.js)
+    if (g.mp) { if (g.drive) g.drive(dt); return; } // korake određuje sat meča (js/live.js)
     if (!['run', 'dying', 'ending'].includes(g.state)) return;
     g.acc += Math.min(dt, .1);
     while (g.acc >= STEP) {

@@ -73,6 +73,8 @@
     if (r.pending && typeof r.pending === 'object') s.pending = { coins: int(r.pending.coins, 0, 0, 1e5), xp: int(r.pending.xp, 0, 0, 1e5) };
     const lb = obj(r.lb);
     ['sent', 'queue'].forEach(k => Object.entries(obj(lb[k])).slice(-12).forEach(([p, v]) => { if (/^[a-z]+\/[a-z0-9/]+$/.test(p)) s.lb[k][p] = k === 'sent' ? int(v, 0) : { score: int(obj(v).score, 0), dur: int(obj(v).dur, 0) }; }));
+    if (r.mp) s.mp = { a: str(r.mp.a, 'emp', 10), b: str(r.mp.b, 'shield', 10) }; // sposobnosti za Arenu
+    if (r.sync && typeof r.sync === 'object' && r.sync.dev && typeof r.sync.dev === 'object') s.sync = r.sync; // spajanje sa nalogom (js/cloud.js)
     s.migrated = r.migrated ? str(r.migrated, null) : null;
     return s;
   }
@@ -94,6 +96,7 @@
     return s;
   }
 
+  const prefKey = s => JSON.stringify([s.name, s.skin, s.trail, s.settings]);
   const sum = str => N.hashStr('nr2|' + str).toString(36);
   const pack = s => { const d = JSON.stringify(s); return JSON.stringify({ d, h: sum(d) }); };
   function unpack(raw) { // -> {data, ok}
@@ -127,14 +130,15 @@
       this.write();
       return this.data;
     },
+    mark() { this.pk = prefKey(this.data); },
     write() {
-      if (dead) return false;
+      if (dead) return false; const k = prefKey(this.data); if (this.pk !== undefined && this.pk !== k) { this.data.sync = this.data.sync || { dev: {} }; this.data.sync.pt = N.now(); } this.pk = k; // kad je igrač poslednji put menjao izgled ili podešavanja
       try { localStorage.setItem(KEY, pack(this.data)); return true; } catch (e) {
         console.warn('[save] upis nije uspeo:', e.message); N.emit('saveError', e); return false;
       }
     },
     /* Druga kartica je upisala noviji napredak – preuzmi ga da se ništa ne pregazi */
     adopt(raw) { try { const u = unpack(raw); if (u.ok) { this.data = sanitize(u.data); return true; } } catch (e) { console.warn('[save] sinhronizacija:', e.message); } return false; },
-    wipe() { dead = true; [KEY, BAK, BAD, OLD, 'neonGhost', 'neonGhost2'].forEach(k => localStorage.removeItem(k)); }
+    wipe() { dead = true; [KEY, BAK, BAD, OLD, 'neonGhost', 'neonGhost2', 'neonRunSave_precloud'].forEach(k => localStorage.removeItem(k)); }
   };
 })(window.NR);

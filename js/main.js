@@ -23,7 +23,7 @@
 
   function loop(t) {
     if (stopped) return; requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min((t - last) / 1000 || 0, .1); last = t; if (dt <= 0) return;
-    if (!M.manual) G.update(dt);
+    if (!M.manual) G.update(dt); N.MpHud.update();
     if (N.View.mode === 'run' && G.run && ['run', 'dying', 'ending'].includes(G.state)) { N.Hud.update(); const b = G.boss && G.boss.state === 'fight'; N.Audio.mood(b ? 3 : G.ev || G.speed > 21 || G.mode === 'survival' ? 2 : 1); }
     N.View.frame(dt); adapt(dt);
   }
@@ -35,15 +35,15 @@
   M.boot = () => {
     N.Save.load(); const cv = $('#gl');
     try { if (!N.View.setup(cv)) return fail('Ovaj pregledač ne podržava 3D prikaz', 'Potreban je WebGL2: iOS 15 ili noviji, ili ažuriran Chrome. Tvoj napredak je sačuvan.'); } catch (e) { console.error(e); return fail('Igra nije mogla da se pokrene', 'Osveži stranicu. Ako se ponovi, ažuriraj pregledač. Tvoj napredak je sačuvan.'); }
-    N.Ghost.load(); M.applySettings(); N.Hud.setup(); N.UI.setup(); N.Input.setup($('#stage')); N.Audio.bind();
+    N.Ghost.load(); M.applySettings(); N.Hud.setup(); N.MpHud.setup(); N.Live.bind(); N.Cloud.bind(); N.UI.setup(); N.Input.setup($('#stage')); N.Audio.bind();
     ['pointerdown', 'pointerup', 'keydown', 'touchend'].forEach(e => window.addEventListener(e, N.Audio.unlock, { passive: true }));
     const back = N.Progress.recoverPending(); const w = N.Save.data.worlds; N.View.menuWorld = w.length ? N.WORLDS.findIndex(x => x.id === w[Math.floor(Math.random() * w.length)]) : 0; N.World.snap(N.View.menuWorld);
-    N.UI.show('menu'); N.Board.init(); requestAnimationFrame(t => { last = t; loop(t); setTimeout(() => $('#boot').classList.add('out'), 120); setTimeout(() => $('#boot').remove(), 700); });
+    N.UI.show('menu'); N.Board.init(); N.Mp.boot(); requestAnimationFrame(t => { last = t; loop(t); setTimeout(() => $('#boot').classList.add('out'), 120); setTimeout(() => $('#boot').remove(), 700); });
     const st = N.Save.status, T = (a, b) => setTimeout(() => N.UI.toast(N.ICON.check, a, b), 900);
     if (st === 'migrated') T('Napredak je prenet', 'Rekord, novčići i skinovi iz stare verzije su tu.'); else if (st === 'backup' || st === 'repaired') T('Napredak je popravljen', 'Učitana je poslednja ispravna kopija.'); else if (back) T('Prekinuta trka', `Vraćeno je ${back} novčića.`);
 
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.state === 'run') N.UI.pause(); N.Save.write(); N.Audio.sleep(true); } else { last = performance.now(); if (N.Audio.ready) N.Audio.sleep(false); if (G.state === 'pause') M.wake(true); } });
-    window.addEventListener('pagehide', () => { if (G.run && !G.run.settled) N.Progress.stash(G.run); else N.Save.write(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.state === 'run' && !G.mp) N.UI.pause(); N.Save.write(); N.Audio.sleep(true); } else { last = performance.now(); if (N.Audio.ready) N.Audio.sleep(false); if (G.state === 'pause') M.wake(true); } });
+    window.addEventListener('pagehide', () => { if (G.run && !G.run.settled && !G.run.mp) N.Progress.stash(G.run); else N.Save.write(); });
     window.addEventListener('storage', e => { if (e.key === N.SAVE_KEY && e.newValue && !['run', 'pause', 'dying', 'ending'].includes(G.state)) { if (N.Save.adopt(e.newValue)) { M.applySettings(); if (N.UI.cur && N.UI.cur !== 'results') N.UI.redraw(); } } });
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('[sw]', e.message));
   };

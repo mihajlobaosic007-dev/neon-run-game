@@ -81,7 +81,7 @@
       camRun(dt, p, px, py, asp);
       const fog = G.mods.includes('fog') ? 1.9 : 1; env.fogMul = fog; N.Deck.draw(tr, dist, t, view); N.ChView.draw(G, dist, t, view);
       N.Entities.obstacles(G, t, view); N.Entities.coins(G, t, view); N.Entities.items(G, t, view); N.Entities.boss(G, t);
-      drawRunner(sk, px, py, t, D, dist);
+      drawRunner(sk, px, py, t, D, dist); if (G.mp) N.MpHud.draw(t, dist, px, D, view);
       if (G.mode === 'classic' && N.Save.data.settings.ghost && G.state === 'run' && N.Ghost.at(G.run.time, gh)) { const gz = gh.d - dist; if (gz > -5 && gz < 60) N.Runner.draw(GH, { x: gh.x, y: gh.y, z: gz, t, phase: gh.d * 1.05, air: gh.y > .1 ? 1 : 0, vy: 0, alpha: .32 }); }
     } else {
       const mv = V.still ? 0 : 7.5 * dt; V.dist -= mv; if (V.dist < 400) V.dist += 4800; dist = V.dist; sp = 0; W.blend(V.menuWorld, dt); tr = MT; MT.gates[0].world = W.cur; if (MT.gates[0].map.w !== W.cur || !MT.pick) MT.gates[0].map = V.menuMap && V.menuMap.w === W.cur ? V.menuMap : N.mapsOf(W.cur)[0]; if (V.menuMap && V.menuMap.w === W.cur) MT.gates[0].map = V.menuMap; MT.path.fill(dist, PB); V.org = MT.path.org; camMenu(dt, asp); N.Deck.draw(MT, dist, t, view);
