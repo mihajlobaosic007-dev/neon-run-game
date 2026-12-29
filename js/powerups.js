@@ -47,6 +47,9 @@
   };
   U.replace = (g, i) => { const o = g.offer, a = g.inv[i]; if (!o || !a || a.pend) return; g.offer = null; o.t = 0; g.inv[i] = o; N.emit('puSwapSlot', o, i, a); };
 
+  /* Upotrebljena moć oslobađa mesto: ponuđena moć odmah ulazi u njega */
+  const spent = (g, s, i) => { g.inv[i] = null; g.run.puUsed++; N.emit('puUse', s, i); const o = g.offer; if (o && !g.inv[i]) { g.offer = null; o.t = 0; g.inv[i] = o; N.emit('puGet', o, i); } };
+
   /* ── Aktiviranje ── */
   U.use = (g, i) => {
     const s = g.inv[i]; if (!s || s.pend) return; const d = U.DEF[s.id]; let ok = true;
@@ -54,10 +57,10 @@
     if (s.id === 'teleport') ok = teleport(g); else if (s.id === 'rewind') ok = startRewind(g);
     else if (s.id === 'god') { if (g.god > 0) ok = false; else g.god = d.dur; } else if (s.id === 'aegis') { if (g.aegis > 0) ok = false; else g.aegis = d.dur; }
     if (!ok) { N.emit('puNo', s, i, 'now'); return; }
-    g.inv[i] = null; g.run.puUsed++; N.emit('puUse', s, i);
+    spent(g, s, i);
   };
   /* Odgovor servera na napad */
-  U.answer = (g, ok, i) => { const s = g.inv[i]; if (!s || !s.pend) return; s.pend = 0; if (!ok) { N.emit('puNo', s, i, 'target'); return; } g.inv[i] = null; g.run.puUsed++; N.emit('puUse', s, i); };
+  U.answer = (g, ok, i) => { const s = g.inv[i]; if (!s || !s.pend) return; s.pend = 0; if (!ok) { N.emit('puNo', s, i, 'target'); return; } spent(g, s, i); };
 
   /* ── Mesto na stazi: da li je bezbedno stati baš tu? ── */
   const brAt = (g, z) => { const f = g.track.forkAt(z); return f && z >= f.zl ? (g.fork === f && g.br) || (g.fork === f ? g.choice : 0) || f.def : 0; };

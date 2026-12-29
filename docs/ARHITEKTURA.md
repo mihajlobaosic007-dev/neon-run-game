@@ -30,7 +30,7 @@ Igra i server koriste **iste fajlove** iz `js/` (spisak je u `server/src/sim.js`
 - Mehur se proverava u trenutku udara, pa blokira i napad koji je već krenuo. Zaustavljanje se nikad ne nadovezuje na prethodno.
 - Mina se postavlja 2–6 s ispred mete, samo gde su sve tri trake slobodne. Ako takvog mesta nema, moć ostaje kod igrača.
 - Račvanje: obe grane imaju svoje prepreke i nagrade u istom opsegu `z`; `br` je −1, 0 ili 1. **„Dužina“ putanje je ostvarena brzinom** (lakša ×0,95, teža ×1,09), jer zajednička osa `z` drži poredak igrača tačnim. U crtanju grana ide kao pomak `R.off = br*512` koji šejder dekodira.
-- `M.PROTO` je 2: stara igra i nov server (i obrnuto) ne mogu zajedno, igrač dobija poruku da osveži stranicu.
+- `M.PROTO` je 3: stara igra i nov server (i obrnuto) ne mogu zajedno, igrač dobija poruku da osveži stranicu.
 - Događaj `online` nosi samo broj: koliko različitih naloga ima otvorenu vezu. Šalje se kad se broj promeni, najviše jednom u sekundi.
 
 ## Fajlovi
