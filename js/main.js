@@ -24,7 +24,8 @@
   function loop(t) {
     if (stopped) return; requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min((t - last) / 1000 || 0, .1); last = t; if (dt <= 0) return;
     if (!M.manual) G.update(dt); N.MpHud.update();
-    if (N.View.mode === 'run' && G.run && ['run', 'dying', 'ending'].includes(G.state)) { N.Hud.update(); const b = G.boss && G.boss.state === 'fight'; N.Audio.mood(b ? 3 : G.ev || G.speed > 21 || G.mode === 'survival' ? 2 : 1); }
+    if (N.View.mode === 'run' && G.run && ['run', 'dying', 'ending'].includes(G.state)) { N.Hud.update(); N.PuHud.update(); N.MiniMap.update(t); const b = G.boss && G.boss.state === 'fight'; N.Audio.mood(b ? 3 : G.ev || G.speed > 21 || G.mode === 'survival' ? 2 : 1); }
+    const on = G.state === 'run'; N.Audio.hold('god', on && G.god > 0); N.Audio.hold('aegis', on && G.aegis > 0);
     N.View.frame(dt); adapt(dt);
   }
 
@@ -35,7 +36,7 @@
   M.boot = () => {
     N.Save.load(); const cv = $('#gl');
     try { if (!N.View.setup(cv)) return fail('Ovaj pregledač ne podržava 3D prikaz', 'Potreban je WebGL2: iOS 15 ili noviji, ili ažuriran Chrome. Tvoj napredak je sačuvan.'); } catch (e) { console.error(e); return fail('Igra nije mogla da se pokrene', 'Osveži stranicu. Ako se ponovi, ažuriraj pregledač. Tvoj napredak je sačuvan.'); }
-    N.Ghost.load(); M.applySettings(); N.Hud.setup(); N.MpHud.setup(); N.Live.bind(); N.Cloud.bind(); N.UI.setup(); N.Input.setup($('#stage')); N.Audio.bind();
+    N.Ghost.load(); M.applySettings(); N.Hud.setup(); N.PuHud.setup(); N.MiniMap.setup(); N.MpHud.setup(); N.PuView.setup(); N.Live.bind(); N.Cloud.bind(); N.UI.setup(); N.Input.setup($('#stage')); N.Audio.bind();
     ['pointerdown', 'pointerup', 'keydown', 'touchend'].forEach(e => window.addEventListener(e, N.Audio.unlock, { passive: true }));
     const back = N.Progress.recoverPending(); const w = N.Save.data.worlds; N.View.menuWorld = w.length ? N.WORLDS.findIndex(x => x.id === w[Math.floor(Math.random() * w.length)]) : 0; N.World.snap(N.View.menuWorld);
     N.UI.show('menu'); N.Board.init(); N.Mp.boot(); requestAnimationFrame(t => { last = t; loop(t); setTimeout(() => $('#boot').classList.add('out'), 120); setTimeout(() => $('#boot').remove(), 700); });

@@ -6,7 +6,7 @@
   let R, F, G; const env = {}, gh = {}, ptmp = {};
     V.setup = canvas => {
     R = N.R; F = N.FX; G = N.Game; if (!R.init(canvas)) return false; R.path = PB;
-    MT = { path: new N.Path(), holes: [], zones: [], splits: [], segs: [], gates: [{ z: -1e9, world: 0, map: N.MAPS[0] }] }; for (let z = 0, i = 0; z < 5600; z += 170, i++) MT.path.extend(z, z + 170, i % 3 === 2 ? N.SHAPES.hill(.12, 1) : N.SHAPES.s(i % 2 ? 34 : -34, 1));
+    MT = { path: new N.Path(), holes: [], zones: [], forks: [], segs: [], maskAt: () => 7, gates: [{ z: -1e9, world: 0, map: N.MAPS[0] }] }; for (let z = 0, i = 0; z < 5600; z += 170, i++) MT.path.extend(z, z + 170, i % 3 === 2 ? N.SHAPES.hill(.12, 1) : N.SHAPES.s(i % 2 ? 34 : -34, 1));
     N.World.setup(); N.Entities.setup(); F.setup(); N.World.snap(V.menuWorld); N.Deck.setup && N.Deck.setup(); hooks(); hooks2(); N.on('glRestored', () => { N.World.setup(); N.World.flush(); F._s = null; N.Entities.setup(); }); return true;
   };
   const skin = () => N.skinById(V.preview || N.Save.data.skin);
@@ -15,7 +15,7 @@
 
   function hooks() {
     const at = o => [o.x, o.y + 1, Math.max(o.rel, .5)], P = () => G.p, C = c => N.rgb(c);
-    N.on('start', () => { V.mode = 'run'; V.death = 0; F.clear(); N.World.flush(); N.World.snap(G.world); V.camX = 0; V.camY = 0; V.fov = 0; V.intro = 1; V.base = 0; V.orb = 0; V.orbT = 0; V.hitT = 9; V.winT = 0; });
+    N.on('start', () => { V.mode = 'run'; V.death = 0; F.clear(); N.World.flush(); N.World.snap(G.world); V.camX = 0; V.camY = 0; V.camB = 0; V.fov = 0; V.intro = 1; V.base = 0; V.orb = 0; V.orbT = 0; V.hitT = 9; V.winT = 0; });
     N.on('coin', c => { F.burst(c.x, c.y, .3, [1, .8, .25], 4, 4, .2, 0, .35); F.add(c.x, c.y, .3, 0, 0, 0, .28, .3, [1, .85, .4], 3, 0, 0, .9); });
     N.on('jump', () => { F.ring(P().x, P().y, 0, C(skin().c[2]), .8, .35, 1); });
     N.on('land', v => { F.ring(P().x, P().y, 0, C(skin().c[2]), Math.min(1.3, v * .06), .35, 1); if (v > 18) { F.quake(.22); F.burst(P().x, P().y + .1, 0, C(skin().c[2]), 10, 5, .2, 0, .4); } V.dip = Math.min(.35, v * .02); });
@@ -59,7 +59,8 @@
   /* Kamera zavisi od oblika ekrana: tri trake uvek staju u kadar */
   function camRun(dt, p, px, py, asp) {
     const c = R.cam, land = asp > 1, g = G; V.camX = N.damp(V.camX || 0, px, 9, dt); V.camY = N.damp(V.camY || 0, Math.max(0, py), 6, dt); V.dip = N.damp(V.dip || 0, 0, 10, dt); V.intro = N.damp(V.intro || 0, 0, 2.2, dt);
-    const boost = g.invuln() || g.fly ? 1 : 0; V.fov = N.damp(V.fov || 0, boost + N.clamp((g.speed - 14) / 20, 0, 1) * .5, 5, dt); const k = V.intro, calm = red() ? 0 : 1, d = 7.6;
+    const fk = g.fork, wb = g.br || (fk && g.choice && fk.zl - g.dist < g.speed * .35 ? g.choice : 0); V.camB = N.damp(V.camB || 0, wb, 7, dt); if (!fk && Math.abs(V.camB) < .02) V.camB = 0; c.b = V.camB; // kamera klizi na izabranu granu
+    const boost = fast(g) || g.fly ? 1 : 0; V.fov = N.damp(V.fov || 0, boost + N.clamp((g.speed - 14) / 20, 0, 1) * .5, 5, dt); const k = V.intro, calm = red() ? 0 : 1, d = 7.6;
     c.f = Math.min(1.72, d * asp / 2.55) * (1 - V.fov * .11 * calm + F.punch * .018 * calm); const hi = land ? 0 : N.clamp((.75 - asp) * 1.6, 0, .6);
     const sh = F.shake * F.shake * .5, w = V.t * 40; c.x = V.camX * .72 + Math.sin(w) * sh + k * 2.6; c.y = 4.1 + hi + V.camY * .55 - V.dip * .5 * calm + Math.cos(w * 1.3) * sh - k * 1.6; c.z = -d + V.fov * .5 * calm + k * 2.2;
     c.tx = V.camX * .82; c.ty = 1.25 + V.camY * .4 - hi * .4; c.tz = 7.5; c.roll = N.damp(c.roll, -p.lean * .02 * calm, 8, dt);
@@ -68,8 +69,9 @@
     if (V.orb > .01) { const q = N.smooth(V.orb), a = Math.PI * q, r = 7.6 - q * 1.2, tr = 7.5 + q * 3; c.x = N.lerp(c.x, V.camX * .5, q) + Math.sin(a) * 4.2; c.z = -Math.cos(a) * r; c.y = N.lerp(c.y, 2.7, q); c.tz = Math.cos(a) * tr; c.ty = N.lerp(c.ty, 2.6, q); }
     if (V.winT) { V.winT = Math.min(1, V.winT + dt * .8); const q = N.smooth(V.winT), a = q * 2.5; c.x += Math.sin(a) * 5; c.z = -Math.cos(a) * (7.6 - q * 2.6); c.y = N.lerp(c.y, 2, q); c.tz = N.lerp(7.5, 0, q); c.tx = N.lerp(c.tx, px, q); c.ty = N.lerp(c.ty, 1.2, q); }
   }
+  const fast = g => g.dashT > 0 || g.pow.dash > 0 || g.catchTo > 0; // sam Dash; neranjivost ne širi kadar
   function camMenu(dt, asp) { // lik okrenut kameri, prostor za naslov gore i dugmad dole
-    const c = R.cam, land = asp > 1, s = V.focus; c.f = 1.75; c.roll = 0; const z = land ? -4.7 : -N.clamp(2.25 / Math.max(asp, .4), 4.4, 5.6) - .2; const o = V.offY === undefined ? 0 : V.offY; c.x = N.damp(c.x, land ? (V.offX || 0) : 0, 6, dt); c.y = N.damp(c.y, 1.25, 6, dt); c.z = N.damp(c.z, z + s * .5, 6, dt); c.tx = c.x; c.ty = N.damp(c.ty, .98 - o, 6, dt); c.tz = 0; c.up = 1;
+    const c = R.cam; c.b = 0; const land = asp > 1, s = V.focus; c.f = 1.75; c.roll = 0; const z = land ? -4.7 : -N.clamp(2.25 / Math.max(asp, .4), 4.4, 5.6) - .2; const o = V.offY === undefined ? 0 : V.offY; c.x = N.damp(c.x, land ? (V.offX || 0) : 0, 6, dt); c.y = N.damp(c.y, 1.25, 6, dt); c.z = N.damp(c.z, z + s * .5, 6, dt); c.tx = c.x; c.ty = N.damp(c.ty, .98 - o, 6, dt); c.tz = 0; c.up = 1;
   }
 
   V.frame = dt => {
@@ -80,8 +82,8 @@
       const ch = G.ch && G.ch.id === 'balance' ? G.ch : null; tr.path.fill(dist, PB, z => tr.spread(z), ch ? z => N.Challenge.tilt(ch, z) : null); V.org = tr.path.org; V.hitT = (V.hitT || 0) + D;
       camRun(dt, p, px, py, asp);
       const fog = G.mods.includes('fog') ? 1.9 : 1; env.fogMul = fog; N.Deck.draw(tr, dist, t, view); N.ChView.draw(G, dist, t, view);
-      N.Entities.obstacles(G, t, view); N.Entities.coins(G, t, view); N.Entities.items(G, t, view); N.Entities.boss(G, t);
-      drawRunner(sk, px, py, t, D, dist); if (G.mp) N.MpHud.draw(t, dist, px, D, view);
+      N.Entities.obstacles(G, t, view); N.Entities.coins(G, t, view); N.Entities.items(G, t, view); N.Entities.mines(G, t, view); N.Entities.boss(G, t);
+      R.off = G.br * 512;       drawRunner(sk, px, py, t, D, dist); N.PuView.self(px, py, t, D, dist); R.off = 0; N.PuView.shots(px, py, t, D, dist, view); if (G.mp) N.MpHud.draw(t, dist, px, D, view);
       if (G.mode === 'classic' && N.Save.data.settings.ghost && G.state === 'run' && N.Ghost.at(G.run.time, gh)) { const gz = gh.d - dist; if (gz > -5 && gz < 60) N.Runner.draw(GH, { x: gh.x, y: gh.y, z: gz, t, phase: gh.d * 1.05, air: gh.y > .1 ? 1 : 0, vy: 0, alpha: .32 }); }
     } else {
       const mv = V.still ? 0 : 7.5 * dt; V.dist -= mv; if (V.dist < 400) V.dist += 4800; dist = V.dist; sp = 0; W.blend(V.menuWorld, dt); tr = MT; MT.gates[0].world = W.cur; if (MT.gates[0].map.w !== W.cur || !MT.pick) MT.gates[0].map = V.menuMap && V.menuMap.w === W.cur ? V.menuMap : N.mapsOf(W.cur)[0]; if (V.menuMap && V.menuMap.w === W.cur) MT.gates[0].map = V.menuMap; MT.path.fill(dist, PB); V.org = MT.path.org; camMenu(dt, asp); N.Deck.draw(MT, dist, t, view);
@@ -91,14 +93,14 @@
       const c = N.rgb(sk.c[2]); R.put(R.ad, 'floor', 0, .04, 0, 2.4, 1, 2.4, 0, c, .9, 1, 5); R.put(R.ad, 'floor', 0, .03, 0, 4.4, 1, 4.4, 0, c, .4, 1, 1); R.put(R.ad, 'quad', 0, 1, 1.2, 4.4, 4.8, 1, 0, c, .2, 1, 1);
       trailMenu(sk, t, dt);
     }
-    F.update(D || (run ? 0 : dt), run ? sp * D : 0); F.draw(t); F.weather(W.cur, t, run ? D : dt, run ? sp * D : -7.5 * dt * (V.still ? 0 : 1), run ? sp : 0);
-    W.draw(dist, tr, t, view);
+    F.update(D || (run ? 0 : dt), run ? sp * D : 0); R.off = run ? G.br * 512 : 0; F.draw(t); F.weather(W.cur, t, run ? D : dt, run ? sp * D : -7.5 * dt * (V.still ? 0 : 1), run ? sp : 0);
+    R.off = 0; W.draw(dist, tr, t, view);
     /* parametri kadra */
     const e = Object.assign(env, W.env); e.fogD = W.env.fogD * (e.fogMul && run ? e.fogMul : 1) * (view < 120 ? 1.2 : 1); e.t = t; e.dist = dist; ground(e, run ? D : dt);
     e.rear = run && N.ChView.rear && N.ChView.rear(G) && V.orb < .05 && !V.winT ? N.ChView.rearBox(asp) : null;
     const fr = run && G.pow.freeze > 0, sl = run && G.pow.slow > 0; e.pulse = N.Audio ? N.Audio.beat() : 0; e.hot = run && G.boss && G.boss.state !== 'die' ? .7 + .3 * Math.sin(t * 6) : 0; e.tint = N.rgb(sk.c[2]);
-    e.ab = red() ? 0 : F.ab + (sl ? .02 : 0) + (run && G.invuln() ? .02 : 0); e.blur = run && !red() ? N.clamp((G.invuln() ? .9 : 0) + (sp - 24) / 30, 0, 1) : 0; e.sat = G.state === 'dying' && run ? .55 : fr ? .8 : 1.12; e.flash = F.flash;
-    e.edge = V.edge || (V.edge = [0, 0, 0]); const g = run && G.state === 'run' ? [fr ? .06 : sl ? .10 : 0, fr ? .22 : 0, fr ? .32 : sl ? .22 : 0] : [0, 0, 0]; if (run && ((G.mode === 'survival' && G.fuel < 25) || (G.clock > 0 && G.clock < 6))) g[0] += .25 + .2 * Math.sin(t * 9); for (let i = 0; i < 3; i++) e.edge[i] = g[i] + F.edge[i];
+    e.ab = red() ? 0 : F.ab + (sl ? .02 : 0) + (run && fast(G) ? .02 : 0); e.blur = run && !red() ? N.clamp((fast(G) ? .9 : 0) + (sp - 24) / 30, 0, 1) : 0; e.sat = G.state === 'dying' && run ? .55 : fr ? .8 : 1.12; e.flash = F.flash; e.gl = V.gl = run && !red() ? N.damp(V.gl || 0, G.glitch > 0 ? Math.min(1, G.glitch / 1.2) : 0, 8, dt) : 0; if (run && red() && G.glitch > 0) e.sat = .8;
+    e.edge = V.edge || (V.edge = [0, 0, 0]); const g = run && G.state === 'run' ? [fr ? .06 : sl ? .10 : 0, fr ? .22 : 0, fr ? .32 : sl ? .22 : 0] : [0, 0, 0]; if (run && ((G.mode === 'survival' && G.fuel < 25) || (G.clock > 0 && G.clock < 6))) g[0] += .25 + .2 * Math.sin(t * 9); if (run && G.state === 'run') N.PuView.edge(g, t); for (let i = 0; i < 3; i++) e.edge[i] = g[i] + F.edge[i];
     R.frame(e);
   };
   /* Visina tla prati stazu sporo i nikad joj ne prilazi preblizu */
@@ -106,10 +108,10 @@
   const GH = N.SKINS.find(s => s.id === 'holo');
 
   function drawRunner(sk, px, py, t, dt, dist) {
-    const p = G.p, inv = G.invuln(); V.slide = N.damp(V.slide || 0, p.slide > 0 ? 1 : 0, 20, dt || .016); V.air = N.damp(V.air || 0, p.air ? 1 : 0, 16, dt || .016); if (V.death) V.death = Math.min(1, V.death + dt * 3.2);
+    const p = G.p, inv = fast(G); V.slide = N.damp(V.slide || 0, p.slide > 0 ? 1 : 0, 20, dt || .016); V.air = N.damp(V.air || 0, p.air ? 1 : 0, 16, dt || .016); if (V.death) V.death = Math.min(1, V.death + dt * 3.2);
     const blinkOff = G.grace > 0 && G.state === 'run' && Math.sin(t * 42) > .2;
     N.Runner.draw(sk, { x: px, y: py, z: 0, t, phase: p.run * 1.05, lean: p.lean, air: V.air, vy: p.vy, slide: V.slide, boost: inv ? 1 : 0, fly: G.fly ? 1 : 0, fall: p.fall && p.y < -.2 ? 1 : 0, land: N.clamp(1 - (G.time - (p.landT === undefined ? -9 : p.landT)) / .24, 0, 1), hit: G.rew && V.hitK !== 'fall' ? N.clamp(1.2 - V.hitT * 1.3, 0, 1) : 0, win: V.winT || 0, death: V.death || 0, alpha: V.death ? 1 - V.death * .9 : blinkOff ? .35 : 1 });
-    if (py > -.1 && G.track.maskAt(dist) & 1 << N.clamp(Math.round(px / 2) + 1, 0, 2)) R.put(R.ad, 'floor', px, p.ground + .03, 0, 1.5, 1, 1.5, 0, N.rgb(sk.c[2]), .4 / (1 + py), 1, 1);
+    if (py > -.1 && G.track.maskAt(dist, G.br) & 1 << N.clamp(Math.round(px / 2) + 1, 0, 2)) R.put(R.ad, 'floor', px, p.ground + .03, 0, 1.5, 1, 1.5, 0, N.rgb(sk.c[2]), .4 / (1 + py), 1, 1);
     if (!V.death && dt && !p.fall) F.trail(trailOf(sk), { x: px, y: py }, dist, t, dt, inv);
     const c = id => N.rgb(N.POWERS[id].color), Q = G.pow, end = v => (v < 2 ? .45 + .55 * Math.abs(Math.sin(t * 9)) : 1);
     if (Q.shield > 0) { const a = end(Q.shield); R.put(R.ad, 'sphere', px, py + .95, 0, 2.3, 2.5, 2.3, 0, c('shield'), .95 * a, 1, 11); R.put(R.ad, 'torus', px, py + .95, 0, 2.3, 2.3, 1, t * 2, c('shield'), .7 * a, 1, 0); }
@@ -126,6 +128,6 @@
 
   /* Sličice skinova za kolekciju */
   const cache = {}, TE = { thumb: 1, fog: [0, 0, 0], fogD: 0, amb: [.42, .42, .55], ground: [.16, .13, .22], left: [.1, .7, 1], right: [1, .25, .6], key: [.75, .75, .78], winA: [1, 1, 1], winB: [1, 1, 1], t: 1.3 };
-  V.thumb = id => cache[id] || (cache[id] = R.thumb(200, 250, TE, c => { c.x = 0; c.y = 1.25; c.z = -4.3; c.tx = 0; c.ty = 1.04; c.tz = 0; c.f = 3.15; c.roll = 0; c.up = 1; const sk = N.skinById(id); R.put(R.ad, 'quad', 0, 1.05, .9, 2.3, 2.7, 1, 0, N.rgb(sk.c[2]), .32, 1, 1); N.Runner.draw(sk, { x: 0, y: 0, z: 0, yaw: Math.PI - .5, t: 1.3, phase: 1.05 }); }));
-  V.toScreen = (x, y, z) => R.project(x, y, z, ptmp);
+  V.thumb = id => cache[id] || (cache[id] = R.thumb(200, 250, TE, c => { c.x = 0; c.y = 1.25; c.z = -4.3; c.tx = 0; c.ty = 1.04; c.tz = 0; c.f = 3.15; c.roll = 0; c.up = 1; const sk = N.skinById(id); c.b = 0; R.put(R.ad, 'quad', 0, 1.05, .9, 2.3, 2.7, 1, 0, N.rgb(sk.c[2]), .32, 1, 1); N.Runner.draw(sk, { x: 0, y: 0, z: 0, yaw: Math.PI - .5, t: 1.3, phase: 1.05 }); }));
+  V.toScreen = (x, y, z, br = V.mode === 'run' ? G.br : 0) => R.project(x, y, z, ptmp, br);
 })(window.NR);

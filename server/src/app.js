@@ -18,7 +18,7 @@ module.exports = async function app({ cfg, store, verify, log, serve }) {
   const busy = s => !!s.match || mm.at.has(s.uid) || rooms.of.has(s.uid);
 
   function newMatch(list, o) {
-    const m = new Match(Object.assign({ players: list, cfg, log, send, done: matchDone }, o)); matches.set(m.id, m); for (const q of m.p) { const s = S.get(q.uid); if (s) s.match = m; } setImmediate(() => m.open()); // prijateljstva se učitavaju u pozadini (za misije)
+    const m = new Match(Object.assign({ map: cfg.map, players: list, cfg, log, send, done: matchDone }, o)); matches.set(m.id, m); for (const q of m.p) { const s = S.get(q.uid); if (s) s.match = m; } setImmediate(() => m.open()); // prijateljstva se učitavaju u pozadini (za misije)
     Promise.all(m.p.map(async q => { for (const z of m.p) if (z !== q && await friends.are(q.uid, z.uid)) q.friend = true; })).catch(e => log.error('friend-check', { m: e.message })); return m;
   }
   async function matchDone(m, res) {
@@ -58,8 +58,10 @@ module.exports = async function app({ cfg, store, verify, log, serve }) {
   io.use(async (sock, next) => { // bez važećeg žetona nema veze
     try { const ip = ipOf(sock); if (stopping || S.size >= cfg.maxConn) return next(new Error('full')); if (!B.conn.take(ip)) return next(new Error('slow')); if ((ipConn.get(ip) || 0) >= cfg.maxConnIp) return next(new Error('slow')); const v = await verify((sock.handshake.auth || {}).token); sock.data = { v, ip }; next(); } catch (e) { if (e.message !== 'auth') log.warn('auth', { m: e.code || 'verify' }); next(new Error('auth')); }
   });
+  /* Broj igrača na vezi: jedan nalog = jedan igrač, bez obzira na kartice. Šalje se samo broj, najviše jednom u sekundi i samo kad se promeni. */
+  const live = () => { let c = 0; for (const s of S.values()) if (s.sock) c++; return c; }; let shown = -1;
   io.on('connection', sock => {
-    const { v, ip } = sock.data, uid = v.uid; ipConn.set(ip, (ipConn.get(ip) || 0) + 1); let s = S.get(uid); if (!s) S.set(uid, (s = { uid, p: null, match: null, loadout: M.loadout(), bad: 0 })); const old = s.sock; s.sock = sock; s.ip = ip; s.exp = v.exp; s.anon = v.anon; clearTimeout(s.tm); if (old) { old.emit('bye', { why: 'other' }); old.disconnect(true); }
+    const { v, ip } = sock.data, uid = v.uid; ipConn.set(ip, (ipConn.get(ip) || 0) + 1); let s = S.get(uid); if (!s) S.set(uid, (s = { uid, p: null, match: null, loadout: M.loadout(), bad: 0 })); const old = s.sock; s.sock = sock; s.ip = ip; s.exp = v.exp; s.anon = v.anon; clearTimeout(s.tm); if (old) { old.emit('bye', { why: 'other' }); old.disconnect(true); } sock.emit('online', live());
     const bad = why => { s.bad++; if (s.bad % 10 === 1) log.sus(uid, why); if (s.bad > 60) { s.bad = 0; sock.disconnect(true); } };
     for (const ev in H) { const [sch, lim, fn] = H[ev]; sock.on(ev, async (a, cb) => {
       if (typeof a === 'function') { cb = a; a = {}; } const re = o => { if (typeof cb === 'function') cb(o); };
@@ -71,8 +73,8 @@ module.exports = async function app({ cfg, store, verify, log, serve }) {
   });
   io.engine.on('connection_error', e => { if (e.code !== 3) log.warn('conn', { c: e.code }); });
 
-  let n = 0; const loop = setInterval(() => { const t = Date.now(); for (const m of [...matches.values()]) { try { m.tick(); } catch (e) { log.error('match-tick', { id: m.id, m: e.message, st: (e.stack || '').split('\n').slice(1, 3).join('|') }); try { m.cancel('error'); } catch (x) { matches.delete(m.id); log.error('match-cancel', { m: x.message }); } } } if (++n % 5 === 0) mm.tick(); if (n % 40 === 0) rooms.sweep(); if (n % 100 === 0) for (const [k, g] of again) if (t - g.t > cfg.againMs) again.delete(k); if (n % 1200 === 0) Object.values(B).forEach(b => b.sweep()); const d = Date.now() - t; if (d > 40) slow++; }, 50);
+  let n = 0; const loop = setInterval(() => { const t = Date.now(); for (const m of [...matches.values()]) { try { m.tick(); } catch (e) { log.error('match-tick', { id: m.id, m: e.message, st: (e.stack || '').split('\n').slice(1, 3).join('|') }); try { m.cancel('error'); } catch (x) { matches.delete(m.id); log.error('match-cancel', { m: x.message }); } } } if (++n % 5 === 0) mm.tick(); if (n % 20 === 0) { const c = live(); if (c !== shown) { shown = c; io.emit('online', c); } } if (n % 40 === 0) rooms.sweep(); if (n % 100 === 0) for (const [k, g] of again) if (t - g.t > cfg.againMs) again.delete(k); if (n % 1200 === 0) Object.values(B).forEach(b => b.sweep()); const d = Date.now() - t; if (d > 40) slow++; }, 50);
   await new Promise((r, j) => { srv.once('error', j); srv.listen(cfg.port, cfg.host, r); }); log.info('start', { port: srv.address().port, prod: cfg.prod });
-  return { port: srv.address().port, S, matches, rooms, mm, players, friends, saves, io, B,
+  return { port: srv.address().port, S, live, matches, rooms, mm, players, friends, saves, io, B,
     stop: async () => { stopping = true; for (const m of [...matches.values()]) m.cancel('restart'); io.emit('bye', { why: 'restart' }); await new Promise(r => setTimeout(r, 150)); clearInterval(loop); for (const s of S.values()) clearTimeout(s.tm); await new Promise(r => io.close(() => r())); } };
 };

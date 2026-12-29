@@ -52,6 +52,10 @@ Na Renderu:
 
 Broj instanci mora da ostane **1** (vidi ograničenja u [ARHITEKTURA.md](ARHITEKTURA.md)).
 
+### Prelazak na 5.0
+
+Server i sajt moraju da se osveže **zajedno**, jer 5.0 ne može da igra uživo sa starom verzijom. Nova podešavanja nisu potrebna. Dok se server pokreće, mečevi koji su u toku se poništavaju bez poraza.
+
 ## 5. Poveži igru sa serverom
 
 U `js/config.js` upiši adresu servera kod `serverUrl`, npr. `'https://neon-run.onrender.com'`, i otpremi taj fajl. Proveri sa dva telefona: UŽIVO → Privatna soba → pošalji kod.

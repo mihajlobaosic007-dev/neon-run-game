@@ -38,6 +38,10 @@ Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Is
 | `js/deck.js` | crtanje staze, rupa, račvanja, kapija i prelaza između svetova |
 | `js/save.js`, `js/progress.js` | čuvanje, nivoi, novčići, misije |
 | `js/gl.js`, `js/shaders.js`, `js/world.js`, `js/entities.js`, `js/runner.js`, `js/fx.js`, `js/view.js` | slika |
+| `js/powerups.js` | 9 moći sa staze: šta rade, koliko traju, koliko često se pojavljuju |
+| `js/forks.js` | račvanja: parovi putanja po svetu, dužina, brzina, razmak |
+| `js/power-view.js`, `js/power-hud.js`, `js/minimap.js`, `css/powers.css` | izgled moći, dva mesta za moći, izbor putanje, mala mapa |
+| `js/install.js` | dugme „Dodaj na početni ekran“ i broj igrača uživo |
 | `js/audio.js` | muzika i efekti (prave se uživo, nema zvučnih fajlova) |
 | `js/ui.js`, `js/hud.js`, `css/style.css` | ekrani i izgled |
 | `js/leaderboard.js` | rang lista |
@@ -46,4 +50,4 @@ Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Is
 
 ## Testovi (za programera)
 
-`node tests/progress.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js` (treba Chrome i puppeteer-core). Slike za pregled izgleda: `tests/shots.js` (mape i izazovi), `tests/moments.js` (prelazi, cilj, padovi), `tests/skins.js`, `tests/screens.js`. Brzina i memorija: `tests/perf.js`. Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.
+`node tests/progress.test.js`, `node tests/powers.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js`, `node tests/update.test.js` (treba Chrome i puppeteer-core). Slike za pregled izgleda: `tests/shots.js` (mape i izazovi), `tests/moments.js` (prelazi, cilj, padovi), `tests/skins.js`, `tests/screens.js`. Brzina i memorija: `tests/perf.js`. Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.

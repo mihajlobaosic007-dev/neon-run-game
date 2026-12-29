@@ -48,14 +48,14 @@
     constructor(o) { // {seed, mode, map, recent, mods, level, tutorial}
       this.rng = new N.Rng(o.seed); this.mode = o.mode; this.mods = o.mods || [];
       this.recent = (o.recent || []).slice(); this.map = N.mapById(o.map) || N.MapRotation.pick(this.rng, this.recent, 0, o.world); this.world = this.map.w; N.MapRotation.note(this.recent, this.map.id);
-      this.path = new N.Path(); this.holes = []; this.zones = []; this.splits = []; this.lastCh = (o.recentCh || []).slice(); this.mv = MOVE; this.grav = 1; this.mir = 1; this.round = 0;
+      this.path = new N.Path(); this.holes = []; this.zones = []; this.forks = []; this.br = 0; this.lastCh = (o.recentCh || []).slice(); this.mv = MOVE; this.grav = 1; this.mir = 1; this.round = 0;
       this.prof = PROFILE[o.mode];
       // iskusniji igrači preskaču najsporiji deo zagrevanja; izazov je isti za sve
       this.offset = o.mode === 'classic' ? Math.min(o.level || 1, 25) * 14 : o.mode === 'daily' ? 200 : o.mode === 'course' || o.mode === 'race' ? 500 + (this.map.diff - 1) * 900 : 0;
       this.obs = new Pool(() => ({})); this.coins = new Pool(() => ({})); this.items = new Pool(() => ({})); this.rows = [];
       this.segs = []; this.gates = [{ z: -1e9, world: this.world, map: this.map, tr: '' }]; this.zones.push({ k: 'arch', z0: 14, z1: 16, map: this.map }); this.queue = [];
       this.z = 34; this.t = 0; this.ready = [0, 0, 0]; this.lane = 1; this.laneReady = 0;
-      this._sp = [0, 0]; this.sinceItem = 0; this.nextItem = 7; this.sinceCell = 0; this.lastTpl = null; this.lastEvent = null; this.mul = 1; this.rejected = 0;
+      this._sp = [0, 0]; this.rngP = new N.Rng(N.hashStr('pu' + o.seed)); this.pu = N.PU.has(o.mode) && !this.has('nopower'); this.lastPu = []; this.sincePu = 0; this.nextPu = 6; this.lastFork = -1; this.keep = N.PU.KEEP[o.mode === 'race' || o.mode === 'arena' || o.mode === 'coop' ? 'mp' : 'sp']; this.sinceItem = 0; this.nextItem = 7; this.sinceCell = 0; this.lastTpl = null; this.lastEvent = null; this.mul = 1; this.rejected = 0;
       this.tutorial = !!o.tutorial;
       this.plan = this['plan_' + o.mode] ? this['plan_' + o.mode]() : this.plan_classic();
     }
@@ -121,10 +121,10 @@
       const cand = [0, 1, 2].filter(b => sol[b] < Infinity && this.laneReady + react + Math.abs(b - this.lane) * this.mv + LEAD[kinds[b]] <= T);
       const all = cand.length ? cand : [0, 1, 2].filter(b => sol[b] < Infinity);
       const b = this.rng.weighted(all, l => (kinds[l] === '.' ? 1.5 : 1.7) / (1 + Math.abs(l - this.lane) * .5));
-      const row = { z, len, kinds, passed: false, hit: false, hint: o.hint || '', path: b, seg: this.cur, t: T };
+      const row = { z, len, kinds, passed: false, hit: false, hint: o.hint || '', path: b, seg: this.cur, t: T, br: this.br };
       this.rows.push(row);
       cells.forEach((c, l) => { if (c && !c.skip) this.place(c, l, z, row); });
-      if (!o.bare) this.dress(z0, z, b, kinds[b], len, o);
+      if (!o.bare || this.rich) this.dress(z0, z, b, kinds[b], len, o);
       this.ready = sol; this.t = T + len / v; this.lane = b; this.laneReady = sol[b]; this.z = z + len;
       return row;
     }
@@ -132,7 +132,7 @@
       const d = N.OB[c.t], o = this.obs.get();
       o.t = c.t; o.k = d.k; o.lane = lane; o.x = o.x0 = c.x !== undefined ? c.x : N.laneX(lane); o.z = z; o.len = c.len || d.len; o.hw = d.hw; o.y0 = d.y0; o.y1 = d.y1; o.y = 0;
       o.e = d.e; o.m = d.m; o.side = d.side; o.long = !!d.long; o.kf = d.kf || 0; o.xa = c.xa || 0; o.xb = c.xb || 0; o.ph = c.ph || 0; o.f = c.f || 0; o.r0 = c.r0 || 0;
-      o.rel = 999; o.vis = 1; o.tele = 0; o.dead = false; o.seed = this.rng.next(); o.row = row; o.off = 1; o.v = c.v || 0; o.fired = false; o.span = c.span || 1;
+      o.rel = 999; o.vis = 1; o.tele = 0; o.dead = false; o.seed = this.rng.next(); o.row = row; o.off = 1; o.v = c.v || 0; o.fired = false; o.span = c.span || 1; o.br = this.br;
       return o;
     }
 
@@ -141,6 +141,7 @@
       const r = this.rng, x = N.laneX(b), room = z - z0, coin = this.mode === 'coin';
       this.sinceItem++; this.sinceCell++;
       const mid = z0 + room * .52;
+      if (this.pu && !this.br && !o.item && !(this.tutorial && this.cur.k === 'tutorial') && ++this.sincePu >= this.nextPu && room > 5) { this.sincePu = 0; this.nextPu = this.rngP.int(...N.PU.EVERY); this.power(x, mid); return; }
       if (o.item) { this.item(o.item, x, 1, mid); return; }
       if (this.mode === 'survival' && this.sinceCell >= 2 && room > 5) { this.sinceCell = 0; this.item('cell', x, 1, mid); return; }
       if (this.mode === 'time' && this.sinceItem >= 9) { this.sinceItem = 0; this.item('clock', x, 1, mid); return; }
@@ -149,15 +150,17 @@
         const ids = Object.keys(N.POWERS).filter(k => !(coin && ['double', 'multi'].includes(k)));
         this.item(r.weighted(ids, k => N.POWERS[k].w), x, 1, mid); return;
       }
-      if (r.chance(coin ? .95 : .56)) {
+      if (r.chance(coin ? .95 : this.br ? (this.rich ? .95 : .3) : .56)) {
         const step = 1.7;
         if (kind === 'L') { const span = this.speedAt(z) * .5; for (let i = -2; i <= 2; i++) this.coin(x, .9 + 1.45 * (1 - (i / 2.4) ** 2), z + len / 2 + i * span / 4.6); }
         else if (kind === 'H') { for (let i = -2; i <= 2; i++) this.coin(x, .5, z + len / 2 + i * 1.3); }
         else { const n = r.int(3, 5); for (let i = 0; i < n; i++) { const q = z - .4 - i * step; if (q > z0 + room * .3) this.coin(x, .9, q); } }
-      } else if (r.chance(.05)) this.item('gem', x, 1, mid);
+      } else if (r.chance(this.rich ? .6 : .05)) this.item('gem', x, 1, mid);
     }
-    coin(x, y, z) { const c = this.coins.get(); c.x = x; c.y = y; c.z = z; c.dead = false; c.mag = 0; return c; }
-    item(id, x, y, z) { const c = this.items.get(); c.id = id; c.x = x; c.y = y; c.z = z; c.dead = false; return c; }
+    coin(x, y, z) { const c = this.coins.get(); c.x = x; c.y = y; c.z = z; c.dead = false; c.mag = 0; c.br = this.br; return c; }
+    item(id, x, y, z) { const c = this.items.get(); c.id = id; c.x = x; c.y = y; c.z = z; c.dead = false; c.br = this.br; c.pu = false; c.red = false; return c; }
+    /* Moć koja se skuplja (js/powerups.js); boja mine se zna čim se pojavi */
+    power(x, z) { const c = this.item(N.PU.pick(this.rngP, this.mode, this.lastPu), x, 1, z); c.pu = true; c.red = this.rngP.chance(.5); return c; }
 
     /* ── Izbor prepreka ── */
     typ(k) {
@@ -222,7 +225,7 @@
     }
 
 /* ── Zadaci deonica ── */
-    hole(z0, z1, mask) { this.holes.push({ z0, z1, m: mask }); }
+    hole(z0, z1, mask) { this.holes.push({ z0, z1, m: mask, br: this.br }); }
     gapLen() { return this.speedAt(this.z) * (this.grav < 1 ? .5 : .27) + .4; }
     pit(g, bare) { const len = this.gapLen(), r = this.row([0, 1, 2].map(() => ({ t: 'gap', len })), g, { bare }); if (r) this.hole(r.z, r.z + r.len, 7); return r; }
     /* Suženje: postoje samo trake `open`; f slaže redove unutar njega */
@@ -241,16 +244,38 @@
         case 'islands': for (let i = 0; i < n; i++) { this.pit(g * 1.05, true); if (r.chance(.4 + D * .5)) this.row(this.perm(r.chance(.5 + D * .3) ? [this.X(), this.X(), null] : [this.X(), this.same('L')(), null]), .72); } break;
         case 'narrow': { const o = [1]; this.corridor(o, g * 1.25, base => { for (let i = 0; i < n; i++) { const c = base(); if (i % 2 || r.chance(.6)) c[1] = this.pass(); this.row(c, g * .95); } }); break; }
         case 'edge': { let side = r.chance(.5) ? 0 : 2; for (let k = 0; k < Math.ceil(n / 2); k++) { const o = [0, 1, 2].filter(l => l !== side); this.corridor(o, g * 1.1, base => { for (let i = 0; i < 2; i++) { const c = base(), l = r.pick(o); c[l] = r.chance(.65) ? this.X() : this.pass(); if (r.chance(D * .6)) { const q = o.find(x => x !== l); c[q] = this.pass(); } this.row(c, g); } }); side = 2 - side; } break; }
-        case 'split': { // račvanje: dve odvojene staze, desna ili leva nosi više nagrada
-          const amt = a[1] || 3, h = (a[2] || 0) * (r.chance(.5) ? 1 : -1), rich = r.chance(.5) ? 0 : 2, q = this.corridor([0, 2], g * 1.2, base => {
-            this.rest(.35); for (let i = 0; i < n; i++) { const c = base(); c[rich] = this.pass(); c[2 - rich] = r.chance(.45) ? this.pass() : null; const z0 = this.z, w = this.row(c, Math.max(1.05, g * 1.15), { bare: true }); if (!w) continue; for (let z = z0 + 3; z < w.z - 2.5; z += 1.7) this.coin(N.laneX(rich), .9, z); if (i % 2 === 0) this.item('gem', N.laneX(rich), 1, w.z + w.len + v() * .3); else this.line(N.laneX(2 - rich), 2, w.z + w.len + v() * .25); }
-          }, 'void', .75); if (q) { const e = this.z; this.splits.push({ z0: q.z, z1: e, amt, h }); this.zones.push({ k: 'fork', z0: q.z, z1: e, amt }); } break; }
+        case 'split': case 'fork': this.fork(); break;
         case 'zig': case 'crumble': { let b = r.int(0, 2); for (let i = 0; i < n; i++) { b = b === 1 ? (r.chance(.5) ? 0 : 2) : r.chance(.75) ? 1 : 2 - b; const two = f === 'crumble' && r.chance(.55 - D * .4), o = two ? [b, b === 1 ? r.pick([0, 2]) : 1] : [b]; this.corridor(o, i ? g * .8 : g * 1.15, base => { if (f === 'zig' && r.chance(D * .5)) { const c = base(); c[b] = this.pass(); this.row(c, g * .85); } }, f === 'crumble' ? 'crumble' : 'void', .42); } break; }
         case 'raft': for (let i = 0; i < n; i++) { const b = r.int(0, 2), from = b === 1 ? r.pick([0, 2]) : 1; this.corridor([b], g * 1.2, () => {}, 'void', .5); const h = this.holes[this.holes.length - 1]; if (!h) break; h.m = 7; this.place({ t: 'raft', len: h.z1 - h.z0, xa: N.laneX(from), xb: N.laneX(b) }, b, h.z0, this.rows[this.rows.length - 1]); } break;
         case 'levels': for (let i = 0; i < n; i++) { const L = v() * 1.7, up = r.pick([0, 2]), c = [null, null, null]; c[up] = { t: 'platform', len: L }; c[2 - up] = r.chance(.6) ? { t: N.WORLDS[this.world].obs.long, len: L * .7 } : null; const w = this.row(c, g * 1.15, { bare: true }); if (w) { for (let q = 5; q < L - 1; q += 1.8) this.coin(N.laneX(up), 2.4, w.z + q); this.item('gem', N.laneX(up), 2.1, w.z + L * .9); } } this.pattern(); break;
         default: { const end = this.t + n; let k = 0; while (this.t < end && k++ < 200) this.pattern(); }
       }
     }
+    /* Račvanje: posle najave staza se deli na dve grane sa po tri trake. Obe se prave uvek i do kraja, istim rešavačem;
+       trkač ide samo jednom. Grane dele meru puta z, pa se spajaju na istom mestu i poredak u trci ostaje jasan. */
+    fork() {
+      const F = N.Forks, r = this.rng, P = F.PAIRS[this.world]; let i = r.int(0, P.length - 1); if (P.length > 1 && this.world * 10 + i === this.lastFork) i = (i + 1) % P.length; this.lastFork = this.world * 10 + i;
+      const flip = r.chance(.5), A = P[i][0], B = P[i][1], L = flip ? B : A, Q = flip ? A : B, v0 = this.speedAt(this.z), f = { zs: this.z, zl: 0, z1: 0, e: 0, amt: F.AMT, h: F.H * (Q.up - L.up), L, R: Q, def: flip ? 1 : -1, w: this.world, map: this.map, id: this.forks.length ? this.forks[this.forks.length - 1].id + 1 : 1, big: 0 };
+      this.line(-LW, 3, this.z + v0 * 1.1); this.line(LW, 3, this.z + v0 * 1.1); this.rest(F.APPROACH); f.zl = this.z; f.e = v0 * 1.5;
+      const z0 = this.z, t0 = this.t, from = this.rows.length, end = z0 + v0 * F.LEN, last = this.lastTpl, out = [], boost = this.boost;
+      for (const s of [-1, 1]) {
+        const q = s < 0 ? L : Q; this.z = z0; this.t = t0; this.ready = [t0, t0, t0]; this.lane = 1 + s; this.laneReady = t0; this.lastTpl = last; this.br = s; this.mul = F.RATE[q.hard]; this.rich = q.hard; this.boost = q.hard ? .12 : -.16; const c0 = this.coins.n, want = this.pu && this.rngP.chance(N.PU.ROUTE[q.hard]);
+        this.rest(.85); let k = 0; do { const t = q.f[k % q.f.length]; this.task(t[0], t[1]); } while (++k < 12 && this.z < end);
+        this.ready = [this.t, this.t, this.t]; this.laneReady = this.t; if (!q.f.some(t => t[0] === 'run')) this.pattern(); this.rest(.35);
+        for (let i = c0; i < this.coins.n; i++) { const c = this.coins.a[i]; if (c.y < 1.2 && !(this.maskAt(c.z, s) & 1 << Math.round(c.x / LW) + 1)) c.dead = true; } // ništa ne lebdi iznad rupe
+        if (want) this.prize(from, z0 + (this.z - z0) * .35, s); if (q.hard) for (const u of [.2, .5, .75]) this.prize(from, z0 + (this.z - z0) * u, s, true); out.push({ z: this.z, t: this.t, lane: this.lane });
+      }
+      const z1 = Math.max(out[0].z, out[1].z); for (const [k, s] of [[0, -1], [1, 1]]) { this.br = s; const n = Math.floor((z1 - out[k].z - 3) / 1.6); if (n > 2) this.line(N.laneX(out[k].lane), Math.min(n, 12), out[k].z + 3); }
+      this.br = 0; this.rich = 0; this.mul = 1; this.boost = boost; const v = this.speedAt(z1); this.z = z1 + v * 1.1; this.t = Math.max(out[0].t, out[1].t) + 1.1; this.ready = [this.t, this.t, this.t]; this.lane = 1; this.laneReady = this.t; f.z1 = this.z;
+      const mine = this.rows.splice(from).sort((a, b) => a.z - b.z); for (const q of mine) this.rows.push(q); this.forks.push(f);
+    }
+    /* Nagrada na grani: u bezbednoj traci između dva reda, nikad nad rupom ni u prepreci */
+    prize(from, z0, br, gem) {
+      const R = this.rows.slice(from).filter(r => r.br === br), put = (x, z) => (gem ? this.item('gem', x, 1, z) : this.power(x, z)), free = (z, l) => { for (let q = z - 2; q <= z + 2; q += 1) if (!(this.maskAt(q, br) & 1 << l)) return false; for (let i = 0; i < this.obs.n; i++) { const o = this.obs.a[i]; if (o.br === br && Math.abs(o.x - N.laneX(l)) < 1.6 && o.z < z + 3 && o.z + o.len > z - 3) return false; } return true; };
+      for (let i = 1; i < R.length; i++) { const a = R[i - 1].z + R[i - 1].len, z = a + (R[i].z - a) * .5; if (z > z0 && R[i].z - a > 7 && free(z, R[i].path)) return put(N.laneX(R[i].path), z); }
+      return put(N.laneX(this.lane), this.z);
+    }
+    forkAt(z) { for (const f of this.forks) if (z >= f.zs && z < f.z1) return f; return null; }
     shape(name, args, m) { const f = N.SHAPES[name]; return f(args[0], m, ...args.slice(1)); }
     zoneAt(k, z) { for (const q of this.zones) if (q.k === k && z >= q.z0 && z < q.z1) return q; return null; }
 
@@ -311,25 +336,27 @@
       const later = this.segs.filter(s => s.z0 > dist); this.queue = later.map(s => s.desc).concat(this.queue);
       this.segs = this.segs.filter(s => s.z0 <= dist); const cur = this.segs[this.segs.length - 1]; if (cur) cur.z1 = Math.min(cur.z1, dist);
       this.gates = this.gates.filter(g => g.z <= dist); this.world = this.gates[this.gates.length - 1].world;
-      this.obs.sweep(o => o.z <= dist); this.coins.sweep(o => o.z <= dist); this.items.sweep(o => o.z <= dist); this.rows = this.rows.filter(r => r.z <= dist); this.holes = this.holes.filter(h => h.z0 <= dist); this.zones = this.zones.filter(h => h.z0 <= dist); this.splits = this.splits.filter(h => h.z0 <= dist); this.map = this.gates[this.gates.length - 1].map; this.grav = 1; this.mv = MOVE;
+      this.obs.sweep(o => o.z <= dist); this.coins.sweep(o => o.z <= dist); this.items.sweep(o => o.z <= dist); this.rows = this.rows.filter(r => r.z <= dist); this.holes = this.holes.filter(h => h.z0 <= dist); this.zones = this.zones.filter(h => h.z0 <= dist); this.forks = this.forks.filter(h => h.z1 <= dist || h.zl <= dist); this.br = 0; this.map = this.gates[this.gates.length - 1].map; this.grav = 1; this.mv = MOVE;
       this.z = newZ; this.t += 2; this.ready = [this.t, this.t, this.t]; this.lane = 1; this.laneReady = this.t; this.mul = 1;
     }
     /* Coin Rush powerup: popuni prazna mesta novčićima, dalje od prepreka */
-    rush(from, to) {
+    rush(from, to, br = 0) {
       for (let z = from; z < to; z += 2.4) {
-        if (this.rows.some(r => z > r.z - 2.6 && z < r.z + r.len + 2.2)) continue;
-        for (let l = 0; l < 3; l++) this.coin(N.laneX(l), .9, z);
+        const f = this.forkAt(z), b = f && z >= f.zl ? br : 0; if (f && z >= f.zl && !b) continue; this.br = b;
+        if (this.rows.some(r => (!r.br || r.br === b) && z > r.z - 2.6 && z < r.z + r.len + 2.2)) continue;
+        for (let l = 0; l < 3; l++) if (this.maskAt(z, b) & 1 << l) this.coin(N.laneX(l), .9, z);
       }
+      this.br = 0;
     }
 /* Razmicanje grana na račvanju: [koliko u stranu, koliko u visinu] */
-    spread(z) { for (const q of this.splits) if (z > q.z0 && z < q.z1) { const e = Math.min(16, (q.z1 - q.z0) * .3), k = N.smooth((z - q.z0) / e) * N.smooth((q.z1 - z) / e); this._sp[0] = q.amt * k; this._sp[1] = q.h * k; return this._sp; } return null; }
-    maskAt(z) { let m = 7; for (const h of this.holes) if (z >= h.z0 && z < h.z1) m &= ~h.m; return m; }
+    spread(z) { for (const f of this.forks) if (z > f.zl && z < f.z1) return N.Forks.off(f, z, this._sp); return null; }
+    maskAt(z, br = 0) { let m = 7; for (const h of this.holes) if ((!h.br || h.br === br) && z >= h.z0 && z < h.z1) m &= ~h.m; return m; }
     clean(dist) {
-      const lim = dist - 14;
-      this.obs.sweep(o => !(o.dead && o.vis <= 0) && o.z + o.len > lim); this.coins.sweep(o => !o.dead && o.z > dist - 5); this.items.sweep(o => !o.dead && o.z > dist - 5);
+      const lim = dist - this.keep, lc = dist - 6; // iza trkača ostaje dovoljno staze za premotavanje i zamenu mesta
+      this.obs.sweep(o => !(o.dead && o.vis <= 0) && o.z + o.len > lim); this.coins.sweep(o => !o.dead && o.z > lc); this.items.sweep(o => !o.dead && o.z > lc);
       while (this.rows.length && this.rows[0].z + this.rows[0].len < lim) this.rows.shift();
-      const old = dist - 420; if (this.holes.length > 40) this.holes = this.holes.filter(h => h.z1 > old); if (this.zones.length > 30) this.zones = this.zones.filter(h => h.z1 > old); if (this.splits.length > 6) this.splits = this.splits.filter(h => h.z1 > old); this.path.trim(dist);
-      while (this.gates.length > 2 && this.gates[1].z < dist - 60) this.gates.shift();
+      const old = dist - 420; if (this.holes.length > 40) this.holes = this.holes.filter(h => h.z1 > old); if (this.zones.length > 30) this.zones = this.zones.filter(h => h.z1 > old); if (this.forks.length > 4) this.forks = this.forks.filter(h => h.z1 > old); this.path.trim(dist);
+      while (this.gates.length > 2 && this.gates[1].z < dist - this.keep - 60) this.gates.shift();
     }
   };
 })(window.NR);

@@ -4,10 +4,10 @@
 'use strict';
 (function (N) {
   const M = N.MP = {
-    PROTO: 1,            // menja se kad se promeni simulacija ili poruke; stara igra dobija poruku da se osveži
+    PROTO: 2,            // menja se kad se promeni simulacija ili poruke; stara igra dobija poruku da se osveži
     HZ: 120,
-    IN: { left: 1, right: 2, up: 3, down: 4, dash: 5, abA: 6, abB: 7 },
-    FX: { emp: 20, frost: 21, drain: 22, revive: 23, gift: 24, refund: 25, heal: 26 },
+    IN: { left: 1, right: 2, up: 3, down: 4, dash: 5, abA: 6, abB: 7, useA: 8, useB: 9, repA: 10, repB: 11 },
+    FX: { emp: 20, frost: 21, drain: 22, revive: 23, gift: 24, refund: 25, heal: 26, bolt: 27, ice: 28, glitch: 29, mineR: 30, mineG: 31, swap: 32, puOk: 33, puNo: 34 },
     LIVES: { race: 0, coop: 3, arena: 3 }
   };
   M.FXN = Object.fromEntries(Object.entries(M.FX).map(([k, v]) => [v, k]));

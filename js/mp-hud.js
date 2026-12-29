@@ -46,16 +46,17 @@
       const tag = tags[o.slot]; if (o.me) continue; let vis = false; const q = rd ? Object.assign(o, { d: 0, x: 0, y: 0, v: 0 }) : L.pose(o, dt);
       if (q && !o.out) {
         const z = o.d - dist, near = Math.abs(z) < 2.2, side = rd ? (o.slot > L.m.slot ? 1 : -1) * 2 : 0, x = o.x + side; if (z > -5.5 && z < Math.min(view, 110)) {
-          const f = o.fl, gone = f & 32 && !(f & 512), c = N.rgb(COL[o.slot]), a = f & 16 || gone || f & 256 ? .28 : near && Math.abs(x - px) < 1 ? .34 : z < 0 ? .5 : .8; vis = !gone; o.sl = N.damp(o.sl || 0, f & 18 ? 1 : 0, 16, dt); o.air = N.damp(o.air || 0, f & 1 ? 1 : 0, 14, dt); o.ph = (o.ph || 0) + (o.v || 0) * dt * 1.05;
+          const f = o.fl; R.off = o.br * 512; const gone = f & 32 && !(f & 512), c = N.rgb(COL[o.slot]), a = f & 16 || gone || f & 256 ? .28 : near && Math.abs(x - px) < 1 ? .34 : z < 0 ? .5 : .8; vis = !gone; o.sl = N.damp(o.sl || 0, f & 18 ? 1 : 0, 16, dt); o.air = N.damp(o.air || 0, f & 1 ? 1 : 0, 14, dt); o.ph = (o.ph || 0) + (o.v || 0) * dt * 1.05;
           N.Runner.draw(N.skinById(o.skin), { x, y: o.y, z, t, phase: o.ph, air: o.air, vy: 0, slide: o.sl, boost: f & 4 ? 1 : 0, alpha: a }); R.put(R.ad, 'floor', x, .04, z, 1.9, 1, 1.9, 0, c, .7, 1, 5);
           if (f & 8) R.put(R.ad, 'sphere', x, o.y + .95, z, 2.3, 2.5, 2.3, 0, N.rgb('#2ee6ff'), .7, 1, 11); if (f & 128) R.put(R.ad, 'torus', x, o.y + .95, z, 2.5, 2.5, 1, t * 4, N.rgb('#c9a2ff'), 1, 1, 0); if (f & 64) R.put(R.ad, 'floor', x, .06, z, 3, 1, 3, 0, N.rgb('#8fe3ff'), 1, 1, 5); if (f & 4) R.put(R.ad, 'quad', x, o.y + 1, z + .4, 2.6, 2.6, 1, 0, c, .35, 1, 1);
+          N.PuView.aura(f, x, o.y, z, t); R.off = 0;
         }
-        if (tag && vis) { const s = N.View.toScreen(x, o.y + 2.55, z); if (s.w > 0 && z > -1) { tag.style.transform = `translate(-50%,-100%) translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`; tag.style.opacity = N.clamp(1.25 - z / 90, .3, 1); set('g' + o.slot, z > 14 ? Math.round(z) + ' m' : '', v => { tag.lastElementChild.textContent = v; }); } else vis = false; }
+        if (tag && vis) { const s = N.View.toScreen(x, o.y + 2.55, z, o.br); if (s.w > 0 && z > -1) { tag.style.transform = `translate(-50%,-100%) translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`; tag.style.opacity = N.clamp(1.25 - z / 90, .3, 1); set('g' + o.slot, z > 14 ? Math.round(z) + ' m' : '', v => { tag.lastElementChild.textContent = v; }); } else vis = false; }
       }
       if (tag) set('tv' + o.slot, vis, v => { tag.hidden = !v; });
     }
     /* sopstveni efekti sposobnosti */
-    const p = G.p; if (G.mirror > 0) { R.put(R.ad, 'torus', px, p.y + .95, 0, 2.6, 2.6, 1, t * 5, N.rgb('#c9a2ff'), 1, 1, 0); R.put(R.ad, 'sphere', px, p.y + .95, 0, 2.4, 2.6, 2.4, 0, N.rgb('#c9a2ff'), .5, 1, 11); } if (G.frost > 0) for (let i = 0; i < 2; i++) R.put(R.ad, 'floor', px, .06, 0, 2.4 + i * 1.6, 1, 2.4 + i * 1.6, 0, N.rgb('#8fe3ff'), .9 - i * .3, 1, 5); if (G.imm > 0 && G.frost <= 0) R.put(R.ad, 'floor', px, .05, 0, 2, 1, 2, 0, [.6, .6, .8], .35, 1, 5);
+    R.off = G.br * 512; const p = G.p; if (G.mirror > 0) { R.put(R.ad, 'torus', px, p.y + .95, 0, 2.6, 2.6, 1, t * 5, N.rgb('#c9a2ff'), 1, 1, 0); R.put(R.ad, 'sphere', px, p.y + .95, 0, 2.4, 2.6, 2.4, 0, N.rgb('#c9a2ff'), .5, 1, 11); } if (G.frost > 0) for (let i = 0; i < 2; i++) R.put(R.ad, 'floor', px, .06, 0, 2.4 + i * 1.6, 1, 2.4 + i * 1.6, 0, N.rgb('#8fe3ff'), .9 - i * .3, 1, 5); if (G.imm > 0 && G.frost <= 0) R.put(R.ad, 'floor', px, .05, 0, 2, 1, 2, 0, [.6, .6, .8], .35, 1, 5); R.off = 0;
   };
 
   function bind() {

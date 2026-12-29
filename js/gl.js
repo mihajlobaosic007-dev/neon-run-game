@@ -110,6 +110,17 @@
     at(77, () => { x.beginPath(); x.arc(0, 0, 20, 0, 7); x.fill(); for (let a = 0; a < 3; a++) { x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 48, a * 2.094 - .5, a * 2.094 + .5); x.closePath(); x.fill(); } });
     at(78, () => { x.font = '900 112px Arial'; x.fillText('?', 0, 6); });
     at(79, () => path([[0, -46], [44, 34], [-44, 34]], true, false));
+    /* moći sa staze (112–120) i oznake grana L / D (121, 122) */
+    at(112, () => { x.beginPath(); x.ellipse(-20, 0, 14, 38, 0, 0, 7); x.stroke(); path([[2, 0], [42, 0]], false); path([[26, -18], [44, 0], [26, 18]], false); });
+    at(113, () => { x.beginPath(); x.arc(0, 0, 44, 0, 7); x.lineWidth = 6; x.stroke(); path([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => { const a = i * .6283 - 1.571, r = i % 2 ? 13 : 32; return [Math.cos(a) * r, Math.sin(a) * r]; }), true, true); });
+    at(114, () => { path([[16, -48], [-28, 6], [-4, 6], [-16, 48], [30, -12], [6, -12]], true, true); });
+    at(115, () => { x.beginPath(); x.arc(0, 0, 24, 0, 7); x.fill(); for (let i = 0; i < 8; i++) { const a = i * .7854; path([[Math.cos(a) * 24, Math.sin(a) * 24], [Math.cos(a) * 44, Math.sin(a) * 44]], false); } x.fillStyle = '#000'; x.beginPath(); x.arc(0, 0, 9, 0, 7); x.fill(); });
+    at(116, () => { x.lineWidth = 7; path([[0, -46], [38, -22], [38, 22], [0, 46], [-38, 22], [-38, -22]]); for (let i = 0; i < 3; i++) { const a = i * 1.0472 + .5236; path([[Math.cos(a) * 28, Math.sin(a) * 28], [-Math.cos(a) * 28, -Math.sin(a) * 28]], false); } });
+    at(117, () => { x.beginPath(); x.arc(0, 0, 42, 0, 7); x.stroke(); x.lineWidth = 7; path([[0, -24], [20, -14], [18, 10], [0, 26], [-18, 10], [-20, -14]]); });
+    at(118, () => { x.fillRect(-44, -34, 58, 14); x.fillRect(-20, -12, 62, 14); x.fillRect(-40, 10, 44, 14); x.fillRect(-10, 32, 50, 10); x.fillRect(26, -34, 14, 14); x.fillRect(-44, -10, 12, 10); });
+    at(119, () => { path([[-40, -16], [34, -16]], false); path([[18, -34], [38, -16], [18, 2]], false); path([[40, 20], [-34, 20]], false); path([[-18, 2], [-38, 20], [-18, 38]], false); });
+    at(120, () => { path([[-2, -30], [-40, 0], [-2, 30]], true, true); path([[40, -30], [2, 0], [40, 30]], true, true); });
+    at(121, () => text('L', '900 104px Arial')); at(122, () => text('D', '900 104px Arial'));
     atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
 
@@ -144,17 +155,18 @@
   R.size = () => [W, H];
 
   /* ── Kamera ── zadaje se u ravnim koordinatama staze, pa se savije zajedno sa stazom. Baza: +x desno, +y gore, +z napred */
-  const cam = R.cam = { x: 0, y: 4, z: -7, tx: 0, ty: 1, tz: 8, f: 1.5, roll: 0, up: 1 }, VP = new Float32Array(16), NN = N.Path.NN, B0 = { p: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0] }, B1 = { p: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0] };
+  const cam = R.cam = { x: 0, y: 4, z: -7, tx: 0, ty: 1, tz: 8, f: 1.5, roll: 0, up: 1, b: 0 }, VP = new Float32Array(16), NN = N.Path.NN, B0 = { p: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0] }, B1 = { p: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0] };
   const Vw = { r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], e: [0, 0, 0], A: 1, B: 1, hor: 0 };
-  R.bend = (x, y, z, o) => { // isto što i bend() u šejderu
+  R.off = 0; // grana na koju se trenutno crta: −512, 0 ili +512
+  R.bend = (x, y, z, o, sg = 0) => { // isto što i bend() u šejderu
     const P = R.path, a = P.a, u = (z - P.z0) / 4, c = N.clamp(u, 1, NN - 2), k = Math.min(Math.floor(c + .5), NN - 2), f = c - k + .5, w = [.5 * (1 - f) * (1 - f), .5 + f - f * f, .5 * f * f], q = o.q || (o.q = new Float32Array(12)); q.fill(0);
     for (let j = 0; j < 3; j++) for (let v = 0; v < 3; v++) for (let i = 0; i < 4; i++) q[v * 4 + i] += a[(v * NN + k - 1 + j) * 4 + i] * w[j];
     let l = Math.hypot(q[4], q[5], q[6]) || 1; const X = o.X, Y = o.Y; X[0] = q[4] / l; X[1] = q[5] / l; X[2] = q[6] / l; l = Math.hypot(q[8], q[9], q[10]) || 1; Y[0] = q[8] / l; Y[1] = q[9] / l; Y[2] = q[10] / l;
-    const sg = Math.sign(x) * N.smooth(Math.abs(x) / .9), px = x + sg * q[3], py = y + sg * q[7], pz = (u - c) * 4, Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
+    const px = x + sg * q[3], py = y + sg * q[7], pz = (u - c) * 4, Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
     for (let i = 0; i < 3; i++) o.p[i] = q[i] + X[i] * px + Y[i] * py + Z[i] * pz; return o;
   };
   R.camera = (asp = W / H, A0 = cam.f / asp, C0 = cam.f) => {
-    R.bend(cam.x, cam.y, cam.z, B0); R.bend(cam.tx, cam.ty, cam.tz, B1); const E = B0.p, up = [0, 1, 2].map(i => N.lerp(i === 1 ? 1 : 0, B0.Y[i] * .5 + B1.Y[i] * .5, cam.up));
+    R.bend(cam.x, cam.y, cam.z, B0, cam.b); R.bend(cam.tx, cam.ty, cam.tz, B1, cam.b); const E = B0.p, up = [0, 1, 2].map(i => N.lerp(i === 1 ? 1 : 0, B0.Y[i] * .5 + B1.Y[i] * .5, cam.up));
     let fx = B1.p[0] - E[0], fy = B1.p[1] - E[1], fz = B1.p[2] - E[2], l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
     let rx = up[1] * fz - up[2] * fy, ry = up[2] * fx - up[0] * fz, rz = up[0] * fy - up[1] * fx; l = Math.hypot(rx, ry, rz) || 1; rx /= l; ry /= l; rz /= l; const ux = fy * rz - fz * ry, uy = fz * rx - fx * rz, uz = fx * ry - fy * rx; // u = f × r
     const c = Math.cos(cam.roll), s = Math.sin(cam.roll), r2 = Vw.r = [rx * c + ux * s, ry * c + uy * s, rz * c + uz * s], u2 = Vw.u = [ux * c - rx * s, uy * c - ry * s, uz * c - rz * s];
@@ -165,20 +177,20 @@
   };
   // mesto na stazi → CSS pikseli (za tekst iznad scene)
   const BP = { p: [0, 0, 0], X: [1, 0, 0], Y: [0, 1, 0] };
-  R.project = (x0, y0, z0, out) => { const [x, y, z] = R.bend(x0, y0, z0, BP).p, w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; out.x = ((VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w * .5 + .5) * cv.clientWidth; out.y = (.5 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w * .5) * cv.clientHeight; out.w = w; return out; };
+  R.project = (x0, y0, z0, out, br = 0) => { const [x, y, z] = R.bend(x0, y0, z0, BP, br).p, w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; out.x = ((VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w * .5 + .5) * cv.clientWidth; out.y = (.5 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w * .5) * cv.clientHeight; out.w = w; return out; };
 
   /* ── Dodavanje instanci ── */
-  R.clear = () => { for (const k in R.op) { R.op[k].n = 0; R.ad[k].n = 0; R.sop[k].n = 0; R.sad[k].n = 0; } R.road.floor.n = 0; };
+  R.clear = () => { for (const k in R.op) { R.op[k].n = 0; R.ad[k].n = 0; R.sop[k].n = 0; R.sad[k].n = 0; } R.road.floor.n = 0; R.off = 0; };
   // položaj centra, veličina, rotacija oko Y (i Z), boja [r,g,b], alfa, sjaj, materijal, p, q
   R.put = (set, mesh, x, y, z, sx, sy, sz, ry, c, a, emi, mat = 0, p = 0, q = 0, rz = 0) => {
     const b = set[mesh === 'box' && sz > 5 ? 'lbox' : mesh]; if ((b.n + 1) * FL > b.f.length) b.room(1); const f = b.f, o = b.n++ * FL;
     if (ry === 0 && rz === 0) { f[o] = sx; f[o + 1] = 0; f[o + 2] = 0; f[o + 4] = 0; f[o + 5] = sy; f[o + 6] = 0; f[o + 8] = 0; f[o + 9] = 0; f[o + 10] = sz; }
     else { const cy = Math.cos(ry), sn = Math.sin(ry), cz = Math.cos(rz), s2 = Math.sin(rz); f[o] = cy * cz * sx; f[o + 1] = -cy * s2 * sy; f[o + 2] = sn * sz; f[o + 4] = s2 * sx; f[o + 5] = cz * sy; f[o + 6] = 0; f[o + 8] = -sn * cz * sx; f[o + 9] = sn * s2 * sy; f[o + 10] = cy * sz; }
-    f[o + 3] = x; f[o + 7] = y; f[o + 11] = z; f[o + 12] = c[0]; f[o + 13] = c[1]; f[o + 14] = c[2]; f[o + 15] = a; f[o + 16] = emi; f[o + 17] = mat; f[o + 18] = p; f[o + 19] = q;
+    f[o + 3] = x + R.off; f[o + 7] = y; f[o + 11] = z; f[o + 12] = c[0]; f[o + 13] = c[1]; f[o + 14] = c[2]; f[o + 15] = a; f[o + 16] = emi; f[o + 17] = mat; f[o + 18] = p; f[o + 19] = q;
   };
   R.putM = (set, mesh, m, sx, sy, sz, c, a, emi, mat = 0, p = 0, q = 0) => {
     const b = set[mesh]; if ((b.n + 1) * FL > b.f.length) b.room(1); const f = b.f, o = b.n++ * FL;
-    for (let r = 0; r < 3; r++) { const k = r * 4; f[o + k] = m[k] * sx; f[o + k + 1] = m[k + 1] * sy; f[o + k + 2] = m[k + 2] * sz; f[o + k + 3] = m[k + 3]; }
+    for (let r = 0; r < 3; r++) { const k = r * 4; f[o + k] = m[k] * sx; f[o + k + 1] = m[k + 1] * sy; f[o + k + 2] = m[k + 2] * sz; f[o + k + 3] = m[k + 3]; } f[o + 3] += R.off;
     f[o + 12] = c[0]; f[o + 13] = c[1]; f[o + 14] = c[2]; f[o + 15] = a; f[o + 16] = emi; f[o + 17] = mat; f[o + 18] = p; f[o + 19] = q;
   };
   // već spremljen niz instanci (delovi okoline) pomeren po z; u oštroj krivini (k) izostavlja ono što bi upalo u centar kruga
@@ -202,7 +214,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, b.ib); if (b.cap < b.f.length) { b.cap = b.f.length; gl.bufferData(gl.ARRAY_BUFFER, b.cap * 4, gl.DYNAMIC_DRAW); } else gl.bufferData(gl.ARRAY_BUFFER, b.cap * 4, gl.DYNAMIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.f, 0, b.n * FL); } }
   function draw(set) { for (const k in set) { const b = set[k]; if (!b.n) continue; gl.bindVertexArray(b.vao); gl.drawElementsInstanced(gl.TRIANGLES, meshes[k].count, gl.UNSIGNED_SHORT, 0, b.n); } }
   const v3 = (u, a) => { if (u) gl.uniform3f(u, a[0], a[1], a[2]); };
-  function common(P, e, mir) { const u = P.u; gl.useProgram(P.p); if (u['uP[0]']) { gl.uniform4fv(u['uP[0]'], R.path.a); gl.uniform1f(u.uZ0, R.path.z0); } if (u.uUp) gl.uniform1f(u.uUp, 0); if (u.uGy) gl.uniform1f(u.uGy, e.gy === undefined ? -1e4 : e.gy); if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, VP); if (u.uMirror) gl.uniform1f(u.uMirror, mir); if (u.uCam) gl.uniform3f(u.uCam, cam.x, cam.y * (mir < 0 ? -1 : 1), cam.z); v3(u.uFog, e.fog); v3(u.uAmb, e.amb); v3(u.uGround, e.ground); v3(u.uLeft, e.left); v3(u.uRight, e.right); v3(u.uKey, e.key); v3(u.uWinA, e.winA); v3(u.uWinB, e.winB); if (u.uFogD) gl.uniform1f(u.uFogD, e.fogD); if (u.uT) gl.uniform1f(u.uT, e.t); if (u.uThumb) gl.uniform1f(u.uThumb, e.thumb || 0); if (u.uAtlas) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.uniform1i(u.uAtlas, 0); } }
+  function common(P, e, mir) { const u = P.u; gl.useProgram(P.p); if (u['uP[0]']) { gl.uniform4fv(u['uP[0]'], R.path.a); gl.uniform1f(u.uZ0, R.path.z0); } if (u.uUp) gl.uniform1f(u.uUp, 0); if (u.uCamB) gl.uniform1f(u.uCamB, cam.b); if (u.uGy) gl.uniform1f(u.uGy, e.gy === undefined ? -1e4 : e.gy); if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, VP); if (u.uMirror) gl.uniform1f(u.uMirror, mir); if (u.uCam) gl.uniform3f(u.uCam, cam.x, cam.y * (mir < 0 ? -1 : 1), cam.z); v3(u.uFog, e.fog); v3(u.uAmb, e.amb); v3(u.uGround, e.ground); v3(u.uLeft, e.left); v3(u.uRight, e.right); v3(u.uKey, e.key); v3(u.uWinA, e.winA); v3(u.uWinB, e.winB); if (u.uFogD) gl.uniform1f(u.uFogD, e.fogD); if (u.uT) gl.uniform1f(u.uT, e.t); if (u.uThumb) gl.uniform1f(u.uThumb, e.thumb || 0); if (u.uAtlas) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.uniform1i(u.uAtlas, 0); } }
   function scene(e, mir) {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(mir < 0 ? gl.CCW : gl.CW);
     gl.depthMask(true); gl.disable(gl.BLEND); common(prog.op, e, mir); draw(R.op); if (mir > 0 || R.q.mirror > 0 && R.q.det > 1) { gl.uniform1f(prog.op.u.uUp, 1); draw(R.sop); }
@@ -241,7 +253,7 @@
     gl.disable(gl.BLEND);
     /* završna obrada */
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); P = prog.comp; u = P.u; gl.useProgram(P.p); gl.bindTexture(gl.TEXTURE_2D, rt.tex); gl.uniform1i(u.uTex, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rt.lv[0].t); gl.uniform1i(u.uBloom, 1); gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1f(u.uAb, R.q.ab ? e.ab : 0); gl.uniform1f(u.uT, e.t); gl.uniform1f(u.uVig, .75); gl.uniform1f(u.uSpeed, R.q.blur ? e.blur : 0); gl.uniform1f(u.uBl, hdr ? .42 : .55); gl.uniform1f(u.uSat, e.sat); gl.uniform1f(u.uHor, hor); v3(u.uFl, e.flash); v3(u.uEdge, e.edge); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    gl.uniform1f(u.uAb, R.q.ab ? e.ab : 0); gl.uniform1f(u.uT, e.t); gl.uniform1f(u.uVig, .75); gl.uniform1f(u.uSpeed, R.q.blur ? e.blur : 0); gl.uniform1f(u.uBl, hdr ? .42 : .55); gl.uniform1f(u.uSat, e.sat); gl.uniform1f(u.uGl, e.gl || 0); gl.uniform1f(u.uHor, hor); v3(u.uFl, e.flash); v3(u.uEdge, e.edge); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
   };
 
   /* Slika lika za kolekciju: iscrta se u malu teksturu i pročita kao 2D canvas */

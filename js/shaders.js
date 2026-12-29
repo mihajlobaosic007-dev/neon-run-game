@@ -10,15 +10,17 @@ float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 `;
-  /* Savijanje: ravna koordinata (x, y, put z) → mesto u prostoru po putanji staze (js/path.js) */
+  /* Grana račvanja je upisana u x: +512 desna, −512 leva, bez toga osa staze. Okolina (uUp=1) se sama razmiče u stranu.
+     Savijanje: ravna koordinata (x, y, put z) → mesto u prostoru po putanji staze (js/path.js) */
   const BEND = `
 uniform vec4 uP[180]; uniform float uZ0,uUp;
-vec3 bend(vec3 w,float z){
+float gS=0.; // razmak grana na ovom mestu
+vec3 bend(vec3 w,float z,float br){
   float u=(z-uZ0)/4.,c=clamp(u,1.,58.),k=min(floor(c+.5),58.),f=c-k+.5; int i=int(k); vec3 q=vec3(.5*(1.-f)*(1.-f),.5+f-f*f,.5*f*f);
   vec4 p=uP[i-1]*q.x+uP[i]*q.y+uP[i+1]*q.z,r=uP[i+59]*q.x+uP[i+60]*q.y+uP[i+61]*q.z,t=uP[i+119]*q.x+uP[i+120]*q.y+uP[i+121]*q.z;
-  float s=sign(w.x)*smoothstep(0.,.9,abs(w.x)),cy=cos(t.w),sy=sin(t.w); vec3 X=vec3(cy,0.,-sy),Y=vec3(0.,1.,0.),Z=vec3(sy,0.,cy); float h=0.;
+  float s=uUp<.5?br:sign(w.x)*smoothstep(0.,.9,abs(w.x)),cy=cos(t.w),sy=sin(t.w); vec3 X=vec3(cy,0.,-sy),Y=vec3(0.,1.,0.),Z=vec3(sy,0.,cy); float h=0.;
   if(uUp<.5){X=normalize(r.xyz);Y=normalize(t.xyz);Z=cross(X,Y);h=s*r.w;}
-  return p.xyz+X*(w.x+s*p.w)+Y*(w.y+h)+Z*((u-c)*4.+w.z-z);
+  gS=p.w; return p.xyz+X*(w.x+s*p.w)+Y*(w.y+h)+Z*((u-c)*4.+w.z-z);
 }
 `;
   const INST = `
@@ -26,15 +28,15 @@ layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nrm; layout(locat
 layout(location=3) in vec4 i0; layout(location=4) in vec4 i1; layout(location=5) in vec4 i2; layout(location=6) in vec4 i_col; layout(location=7) in vec4 i_par;
 `;
   const VS = HEAD + INST + BEND + `
-uniform mat4 uVP; uniform float uMirror;
+uniform mat4 uVP; uniform float uMirror,uCamB;
 out vec3 v_w,v_l,v_ln,v_n; out vec2 v_uv; flat out vec4 v_par; out vec4 v_col; flat out vec3 v_s; out float v_h;
 void main(){
-  vec4 p=vec4(a_pos,1.); vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p));
+  vec4 p=vec4(a_pos,1.); vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); float br=0.; if(uUp<.5&&abs(w.x)>256.){br=sign(w.x);w.x-=512.*br;}
   vec3 c0=vec3(i0.x,i1.x,i2.x),c1=vec3(i0.y,i1.y,i2.y),c2=vec3(i0.z,i1.z,i2.z);
   vec3 s2=max(vec3(dot(c0,c0),dot(c1,c1),dot(c2,c2)),1e-9);
   vec3 n=a_nrm/s2; v_n=normalize(c0*n.x+c1*n.y+c2*n.z);
   v_s=sqrt(s2); v_l=a_pos*v_s; v_ln=a_nrm; v_w=w; v_uv=a_uv; v_col=i_col; v_par=i_par;
-  vec3 q=w; q.y*=uMirror; q=bend(q,uUp>.5&&v_s.z<14.?i2.w:w.z); v_h=q.y; // zgrade se ne krive, dugi zidovi i staza da
+  vec3 q=w; q.y*=uMirror; q=bend(q,uUp>.5&&v_s.z<14.?i2.w:w.z,br); v_h=q.y; if(uUp<.5)v_w.x+=(br-uCamB)*gS; // zgrade se ne krive, dugi zidovi i staza da
   gl_Position=uVP*vec4(q,1.);
 }`;
   const LIGHT = `
@@ -137,13 +139,14 @@ void main(){
   if(uThumb>0.){c=tone(c);o=vec4(c,max(c.r,max(c.g,c.b)));}else o=vec4(c,0.);
 }`;
   const ROADV = HEAD + INST + BEND + `
-uniform mat4 uVP; out vec3 v_w; flat out vec4 v_par; flat out vec4 v_col;
-void main(){vec4 p=vec4(a_pos,1.);vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p));v_w=w;v_par=i_par;v_col=i_col;gl_Position=uVP*vec4(bend(w,w.z),1.);}`;
+uniform mat4 uVP; out vec3 v_w; out float v_c; flat out vec4 v_par; flat out vec4 v_col;
+void main(){vec4 p=vec4(a_pos,1.);vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p));float br=0.; if(abs(w.x)>256.){br=sign(w.x);w.x-=512.*br;} v_w=w;v_par=i_par;v_col=i_col;vec3 q=bend(w,w.z,br);v_c=br==0.?1.:br*w.x+gS;gl_Position=uVP*vec4(q,1.);}`;
   /* v_par: svet, leva ivica, desna ivica, posebno (1 arena) | v_col: boja naglaska, a = jačina odsjaja */
   const ROADF = HEAD + `
-in vec3 v_w; flat in vec4 v_par; flat in vec4 v_col; out vec4 o; uniform float uDist,uMir,uPulse,uHot; uniform vec3 uTint;` + NOISE + LIGHT + `
+in vec3 v_w; in float v_c; flat in vec4 v_par; flat in vec4 v_col; out vec4 o; uniform float uDist,uMir,uPulse,uHot; uniform vec3 uTint;` + NOISE + LIGHT + `
 float ln(float x,float w){float a=fwidth(x);return smoothstep(w+a,w,abs(x));}
 void main(){
+  if(v_c<0.)discard; // dok se grane još preklapaju, svaka crta samo svoju stranu
   float x=v_w.x,z=v_w.z+uDist,ax=abs(x); int s=int(v_par.x+.5); float dist=length(uCam-v_w); bool road=v_par.w<.5;
   float ed=min(x-v_par.y,v_par.z-x); vec3 side=x<0.?uLeft:uRight,c=vec3(.02),E=vec3(0.); float re=.3; vec2 P=vec2(x,z); float ap=clamp(1.-fwidth(z)*.5,0.,1.);
   if(s==0){ float n=fbm(P*vec2(.7,.35)); c=mix(vec3(.028,.036,.10),vec3(.05,.07,.18),vn(P*9.)*ap); re=.26+.4*smoothstep(.42,.62,n); vec2 g=abs(fract(P*vec2(.5,.125)+vec2(.5,0.))-.5); c*=1.-.5*smoothstep(.485,.5,max(g.x,g.y))*ap; E+=vec3(.45,.8,1.)*ln(ax-1.,.03)*step(fract(z/6.),.5)*.7; float v=abs(fract(x*.5+.5)-.5)*2.; E+=side*.5*smoothstep(.06,.0,abs(fract(z/18.-uT*.5)-.04-v*.03))*ap; }
@@ -161,7 +164,7 @@ void main(){
   {vec3 vd=normalize(uCam-v_w);re*=mix(1.,.34,smoothstep(.12,.62,vd.y));} float a=1.-re*uMir; if(uMir<.5)c+=glow*re*.16*(.6+.4*vn(vec2(x*5.,1.)));
   c+=E; float f=fogF(dist); c=mix(c,uFog,f); a=mix(a,1.,f); o=vec4(c,a);
 }`;
-  const STEN = HEAD + `out vec4 o; void main(){o=vec4(0.);}`;
+  const STEN = HEAD + `in float v_c; out vec4 o; void main(){if(v_c<0.)discard;o=vec4(0.);}`;
   const FSQ = HEAD + `out vec2 v_u; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);v_u=p;gl_Position=vec4(p*2.-1.,.9999,1.);}`;
   const SKY = HEAD + `
 in vec2 v_u; out vec4 o; uniform float uMix,uHd,uGA,uGB; uniform int uA,uB; uniform vec3 uFog2,uR,uU,uF,uEye,uOrg; uniform vec2 uTan;` + NOISE + LIGHT + `
@@ -211,13 +214,14 @@ void main(){ vec2 k=(v_u*2.-1.)*uTan; vec3 r=normalize(uF+uR*k.x+uU*k.y),c=uMix<
 void main(){vec3 c=texture(uTex,v_u+uPx*vec2(-1,-1)).rgb+texture(uTex,v_u+uPx*vec2(1,-1)).rgb+texture(uTex,v_u+uPx*vec2(-1,1)).rgb+texture(uTex,v_u+uPx*vec2(1,1)).rgb;c*=.25;c=min(c,vec3(6.));if(uTh>0.){float l=max(c.r,max(c.g,c.b));c*=smoothstep(uTh,uTh+.55,l);}o=vec4(c,1.);}`;
   const UP = HEAD + `in vec2 v_u;out vec4 o;uniform sampler2D uTex;uniform vec2 uPx;uniform float uK;
 void main(){vec3 c=texture(uTex,v_u).rgb*4.;for(int i=0;i<4;i++){vec2 d=vec2(i<2?1.:-1.,(i&1)==0?1.:-1.);c+=texture(uTex,v_u+uPx*d).rgb*2.;c+=texture(uTex,v_u+uPx*vec2(i==0?1.6:i==1?-1.6:0.,i==2?1.6:i==3?-1.6:0.)).rgb;}o=vec4(c/16.*uK,1.);}`;
-  const COMP = HEAD + `in vec2 v_u;out vec4 o;uniform sampler2D uTex,uBloom;uniform float uAb,uT,uVig,uSpeed,uBl,uSat,uHor;uniform vec3 uFl,uEdge;
+  const COMP = HEAD + `in vec2 v_u;out vec4 o;uniform sampler2D uTex,uBloom;uniform float uAb,uT,uVig,uSpeed,uBl,uSat,uHor,uGl;uniform vec3 uFl,uEdge;
 vec3 tone(vec3 c){c=1.-exp(-c*1.35);return c*c*(3.-2.*c)*.35+c*.65;}
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-void main(){ vec2 d=v_u-vec2(.5,.5+uHor*.35); float r2=dot(d,d); vec3 c;
+void main(){ vec2 d=v_u-vec2(.5,.5+uHor*.35); float r2=dot(d,d); vec3 c; float gn=uGl>.01?h2(vec2(floor(v_u.y*70.),floor(uT*14.))):0.;
   if(uAb>.0005){vec2 k=d*uAb*(r2*2.+.12);c=vec3(texture(uTex,v_u+k).r,texture(uTex,v_u).g,texture(uTex,v_u-k).b);}else c=texture(uTex,v_u).rgb;
+  if(uGl>.01){float k=uGl*(.0035+.008*step(.9,gn));c.r=mix(c.r,texture(uTex,v_u+vec2(k,0.)).r,.8);c.b=mix(c.b,texture(uTex,v_u-vec2(k,0.)).b,.8);}
   if(uSpeed>.01){vec3 s=c;for(int i=1;i<6;i++)s+=texture(uTex,v_u-d*float(i)*.011*uSpeed*smoothstep(.02,.35,r2)).rgb;c=s/6.;}
-  c+=texture(uBloom,v_u).rgb*uBl; c=tone(c); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat);
+  c+=texture(uBloom,v_u).rgb*uBl; c=tone(c); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uSat); if(uGl>.01){vec3 t=mix(vec3(1.06,.86,1.16),vec3(.86,1.04,1.16),step(.5,fract(uT*.9)));c*=mix(vec3(1.),t,uGl);c+=uGl*vec3(.10,.02,.14)*step(.93,gn)+uGl*(h2(floor(gl_FragCoord.xy/3.)+floor(uT*20.))-.5)*.07;}
   float v=dot(v_u-.5,v_u-.5); c*=1.-uVig*v; c+=uEdge*smoothstep(.12,.5,v); c=mix(c,uFl,max(uFl.r,max(uFl.g,uFl.b))*.45); c+=(h2(gl_FragCoord.xy+fract(uT)*61.)-.5)*.018; o=vec4(c,1.); }`;
   N.SHADERS = { VS, OPAQUE, ADD, ROADV, ROADF, STEN, FSQ, SKY, DOWN, UP, COMP };
 })(window.NR);

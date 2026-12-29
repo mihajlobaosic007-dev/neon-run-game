@@ -26,7 +26,7 @@ const PARTS = {
     return t;
   },
   async crawl() {
-    const t = await open(); await seed(t); const skip = /^(wipeok|play|again|restart|quit)$/; let n = 0; const seen = new Set();
+    const t = await open(); await seed(t); const skip = /^(wipeok|play|again|restart|quit|install)$/; /* install otvara prozor samog Chrome-a: proverava ga update.test.js */ let n = 0; const seen = new Set();
     for (const s of ['menu', 'modes', 'maps', 'missions', 'skins', 'ach', 'board', 'profile', 'settings']) {
       const l = await ev(t, s => { NR.UI.show(s); return [...document.querySelectorAll('#ui [data-a]')].map(b => b.dataset.a); }, s);
       for (const a of l) { if (skip.test(a) || seen.has(a)) continue; seen.add(a); n++;

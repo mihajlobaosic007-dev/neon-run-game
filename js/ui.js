@@ -20,12 +20,12 @@
       const s = D(), md = s.modes[mode], M = N.MODES[mode], nMis = P.claimable(), nSk = s.skins.filter(k => !s.seen.includes(k)).length;
       const best = mode === 'daily' && md.day !== N.utcDay() ? 0 : md.best;
       return `<div class="menu"><header class="top"><button class="who" data-a="go:profile"><span class="lvl num">${s.level}</span><span class="wn"><b>${esc(s.name || 'Trkač')}</b>${bar(s.xp, N.xpNeed(s.level))}</span></button><div class="tr">${coins(s.coins)}<button class="round" data-a="go:settings" aria-label="Podešavanja">${I.gear}</button></div></header>
-      <div class="logo" aria-label="NEON RUN"><span class="l1">NEON</span><span class="l2">RUN</span></div>
+      <div class="logo" aria-label="NEON RUN"><span class="l1">NEON</span><span class="l2">RUN</span></div>${N.Online ? N.Online.html() : ''}
       <div class="stagegap" data-spin></div>
       ${P.canClaimLogin() ? `<button class="gift" data-a="login">${I.gift}<span>Nagrada</span></button>` : ''}
       <div class="dock"><button class="modesel" data-a="go:modes" style="--c:${M.color}"><span class="mi">${ic(MI[mode])}</span><span class="mt"><b>${mode === 'course' ? N.mapById(mapSel).name : M.name}</b><small>${mode === 'course' ? `Poligon · ${N.WORLDS[N.mapById(mapSel).w].name}` : best ? 'Rekord: ' + metricTxt(mode, best) : M.tag}</small></span><em>Režimi ${I.right}</em></button>
       <div class="plays"><button class="play" data-a="play"><span>IGRAJ</span></button><button class="play live" data-a="go:mp"><span>UŽIVO</span>${(n => (n ? `<u>${n}</u>` : ''))(N.Mp ? N.Mp.claims() : 0)}</button></div>
-      <nav>${[['missions', 'list', 'Misije', nMis], ['skins', 'skin', 'Skinovi', nSk], ['ach', 'medal', 'Dostignuća', 0], ['board', 'trophy', 'Rang', 0]].map(([a, i, t, n]) => `<button data-a="go:${a}">${ic(i)}<span>${t}</span>${n ? `<u class="num">${n}</u>` : ''}</button>`).join('')}</nav></div></div>`;
+      <nav>${[['missions', 'list', 'Misije', nMis], ['skins', 'skin', 'Skinovi', nSk], ['ach', 'medal', 'Dostignuća', 0], ['board', 'trophy', 'Rang', 0]].map(([a, i, t, n]) => `<button data-a="go:${a}">${ic(i)}<span>${t}</span>${n ? `<u class="num">${n}</u>` : ''}</button>`).join('')}</nav><div id="p-inst">${N.Install ? N.Install.button() : ''}</div></div></div>`;
     },
     modes() {
       const s = D(), dc = N.dailyConfig(N.utcDay());
@@ -174,7 +174,7 @@
 
   /* ── Akcije ── */
   const ACT = {
-    go: n => { U.show(n); }, back, close: closeModal, play: start, again: () => { closeModalQuiet(); start(); },
+    install: () => N.Install.open(), go: n => { U.show(n); }, back, close: closeModal, play: start, again: () => { closeModalQuiet(); start(); },
     menu: () => { closeModalQuiet(); G.reset(); V.mode = 'menu'; U.show('menu', false); }, mode: k => { mode = k; D().flags['m_' + k] = true; if (k === 'course') { mapW = N.mapById(mapSel).w; U.show('maps'); } else back(); },
     mapw: i => { mapW = +i; U.show('maps', false); const e = $('.wsel .on'); if (e) e.scrollIntoView({ inline: 'center', block: 'nearest' }); }, map: id => { mapSel = id; mode = 'course'; V.menuMap = N.mapById(id); V.menuWorld = V.menuMap.w; U.show('menu', false); }, tomaps: () => { closeModalQuiet(); G.reset(); V.mode = 'menu'; mapW = N.mapById(mapSel).w; U.cur = 'menu'; U.stack = []; U.show('maps'); },
     rewards: () => { const r = U._last; if (r.ups.length + r.ach.length + r.skins.length && !r.seen) { r.seen = true; party(r); } else { closeModalQuiet(); G.reset(); V.mode = 'menu'; U.cur = 'menu'; misTab = P.claimable() && !D().daily.list.some(m => m.done && !m.claimed) ? 'weekly' : 'daily'; U.show('missions'); } },

@@ -8,7 +8,7 @@ class Match {
   constructor(o) { // {mode, ranked, players:[{uid,pid,name,skin,level,tier,loadout,friend}], cfg, log, send(uid,ev,data), done(match,result), map, seed}
     Object.assign(this, { id: crypto.randomBytes(9).toString('base64url').replace(/[-_]/g, 'x'), mode: o.mode, ranked: !!o.ranked, cfg: o.cfg, log: o.log, send: o.send, onDone: o.done, src: o.src || null, state: 'WAITING', born: Date.now() });
     this.seed = o.seed !== undefined ? o.seed : crypto.randomInt(0, 4294967295); this.map = o.map || N.MAPS[crypto.randomInt(N.MAPS.length)].id;
-    this.p = o.players.map((q, i) => Object.assign({}, q, { slot: i, loadout: M.loadout(q.loadout), sim: null, ready: false, on: true, conf: 0, want: 0, got: 0, ep: 0, lastT: 0, win: [], strikes: 0, out: '', outAt: 0, fx: [], fxn: 0, imm: 0, lastFx: null, dead: false, base: {} }));
+    this.p = o.players.map((q, i) => Object.assign({}, q, { slot: i, loadout: M.loadout(q.loadout), sim: null, ready: false, on: true, conf: 0, want: 0, got: 0, ep: 0, lastT: 0, win: [], strikes: 0, out: '', outAt: 0, fx: [], fxn: 0, imm: 0, lastFx: null, lastPu: {}, dead: false, base: {} }));
     this.lim = (o.cfg.limits || LIMIT)[o.mode] || LIMIT[o.mode]; this.startAt = 0; this.sub = 0; this.fin = 0; this.team = this.mode === 'coop' ? { en: 100, goals: 0, goal: null, next: 8, revive: {}, score: 0, last: 0 } : null;
   }
   who(uid) { return this.p.find(q => q.uid === uid); }
@@ -31,7 +31,7 @@ class Match {
     for (let i = q.got - n; i < a.length; i++) {
       const c = a[i]; if (!Array.isArray(c) || !Number.isInteger(c[0]) || !Number.isInteger(c[1])) { bad = 'bad-input'; break; } const [T, k, id] = c;
       if (T < q.lastT || T < q.conf || T > t || T > now + 240) { bad = 'bad-tick'; break; }
-      if (k >= 1 && k <= 7) { while (q.win.length && q.win[0] <= T - HZ) q.win.shift(); if (q.win.length >= 40) { bad = 'spam'; break; } q.win.push(T); q.sim.push(T, k); }
+      if (k >= 1 && k <= 11) { while (q.win.length && q.win[0] <= T - HZ) q.win.shift(); if (q.win.length >= 40) { bad = 'spam'; break; } q.win.push(T); q.sim.push(T, k); }
       else { const f = q.fx.find(z => z.id === id && z.code === k && !z.done); if (!f) { bad = 'fake-effect'; break; } f.done = true; q.sim.log.push([T, k, f.arg, id]); }
       q.lastT = T; q.got++;
     }
@@ -54,9 +54,28 @@ class Match {
     if (q.out || q.dead) return; const to = Math.min(q.want, now + AHEAD), G = q.sim.G; let forced = false;
     for (const f of q.fx) if (!f.done && to > f.by) { q.sim.run(Math.max(f.by, q.sim.tick)); f.done = true; const L = q.sim.log; let i = q.sim.i; while (i < L.length && L[i][0] < q.sim.tick) i++; L.splice(i, 0, [q.sim.tick, f.code, f.arg, f.id]); forced = true; }
     q.sim.run(to); q.conf = Math.max(q.conf, q.sim.tick); if (forced) { q.sim.run(q.sim.tick + 1); q.conf = q.sim.tick; q.rsAt = 0; this.resync(q); } if (G.state === 'over') q.dead = true;
-    for (const [e, a] of q.sim.events()) this.onSim(q, e, a);
+    for (const [e, a, , b] of q.sim.events()) this.onSim(q, e, a, b);
   }
-  onSim(q, e, a) {
+  /* ── Moći sa staze: igrač traži napad, a metu, mesto i ishod određuje server ── */
+  aim(q, s, i) {
+    const U = N.PU, D = U.DEF[s.id], G = q.sim.G, w = this.wall(Date.now()), at = z => { const g = z.sim.G; return g.dist + (g.rew || g.rw || g.down ? 0 : g.speed * U.speed(g) * Math.min(60, Math.max(0, w - g.tick)) / HZ); }, no = () => this.effect(q, 'puNo', i, null);
+    if (!D || !D.aim || this.mode === 'coop' || G.state !== 'run' || G.down) return no(); const me = at(q);
+    const L = this.p.filter(z => z !== q && !z.out && !z.dead && z.sim && z.sim.G.state === 'run' && !z.sim.G.down && !z.sim.G.finTick && !z.sim.G.catchTo).map(z => ({ z, d: at(z) - me })), ahead = L.filter(o => o.d > 1 && o.d < U.AIM_MAX).sort((a, b) => a.d - b.d), list = D.back ? ahead.concat(L.filter(o => o.d <= 1 && o.d > -U.AIM_MAX).sort((a, b) => b.d - a.d)) : ahead;
+    for (const { z, d } of list) {
+      const g = z.sim.G; let arg = 0, k = s.id;
+      if ((k === 'bolt' || k === 'ice') && (g.stun > 0 || g.ctl > 0 || g.inc.some(x => x.k !== 'glitch') || z.fx.some(f => !f.done && (f.code === M.FX.bolt || f.code === M.FX.ice)))) continue; // zaustavljanje se nikad ne produžava
+      if (k === 'glitch' && (g.glitch > 0 || g.inc.some(x => x.k === 'glitch') || z.fx.some(f => !f.done && f.code === M.FX.glitch))) continue;
+      if (k === 'mine') { arg = z.sim.N.PU.mineSpot(g); if (!arg) continue; k = s.red ? 'mineR' : 'mineG'; }
+      if (k === 'swap') { if (d > U.SWAP_MAX || g.rew || g.rw || G.rew || G.rw || z.fx.some(f => !f.done && f.code === M.FX.swap) || q.fx.some(f => !f.done && f.code === M.FX.swap)) continue; const P = o => [Math.round(at(o) * 100), o.sim.G.p.lane, o.sim.G.br], A = P(q), B = P(z); this.effect(q, 'puOk', i, null); this.effect(q, 'swap', B, z); this.effect(z, 'swap', A, q); }
+      else { this.effect(q, 'puOk', i, null); z.lastPu[k] = q; this.effect(z, k, arg, q); }
+      this.all('m:ev', { k: 'pu', a: k, from: q.slot, to: z.slot }); return;
+    }
+    no();
+  }
+  onSim(q, e, a, b) {
+    if (e === 'puAsk') return this.aim(q, a, b); if (e === 'puUse') { if (!N.PU.DEF[a.id].aim) this.all('m:ev', { k: 'puSelf', a: a.id, from: q.slot }); return; }
+    if (e === 'puHit') return this.all('m:ev', { k: 'puHit', a, to: q.slot }); if (e === 'puMiss' || e === 'puMine') return;
+    if (e === 'puBlock') { this.all('m:ev', { k: 'puBlock', a, to: q.slot, w: b }); const z = q.lastPu[a]; if (b === 'mirror' && z && N.PU.FLY[a] && !z.out && !z.dead) { q.lastPu[a] = null; this.effect(z, a, 0, null); } return; }
     if (this.mode === 'arena') {
       if (e === 'cast' && M.ABIL[a].type === 'A') { const now = Date.now(), l = this.p.filter(z => z !== q && !z.out && !z.dead && z.sim.G.state === 'run' && z.imm < now).sort((x, y) => y.sim.G.lives - x.sim.G.lives || y.sim.G.run.score - x.sim.G.run.score), z = l[0]; if (!z) { this.effect(q, 'refund', 0, null); this.send(q.uid, 'm:ev', { k: 'notarget' }); return; } z.imm = now + M.IMMUNE * 1000; this.effect(z, a, 0, q); this.all('m:ev', { k: 'atk', a, from: q.slot, to: z.slot }); }
       else if (e === 'reflect' && q.lastFx && q.lastFx.from) { const z = q.lastFx.from; q.lastFx = null; if (!z.out && !z.dead) this.effect(z, a, 0, null); this.all('m:ev', { k: 'mirror', a, from: q.slot, to: z.slot }); }

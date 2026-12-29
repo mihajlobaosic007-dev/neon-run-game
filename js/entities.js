@@ -65,23 +65,37 @@
   E.setup = () => { R = N.R; S = new R.Stack(); };
   E.obstacles = (g, t, view) => {
     T = t; const O = g.track.obs, fr = g.pow.freeze > 0;
-    for (let i = 0; i < O.n; i++) { const q = O.a[i]; if (q.dead || !q.vis || q.rel > view || q.rel + q.len < -9) continue; X = q.x; Y = q.y - (KEEP[q.t] ? 0 : Math.max(0, -1.2 - q.rel - q.len) * 1.9); Z = q.rel; fade = fr && q.e ? .16 : 1; DRAW[q.t](q); if (fr && (q.m || q.e)) R.put(R.ad, 'quad', X, 1.2 + Y, Z - .3, 2.6, 2.8, 1, 0, [.5, .85, 1], .35, 1, 1, 0, 0); }
-    fade = 1;
+    for (let i = 0; i < O.n; i++) { const q = O.a[i]; if (q.dead || !q.vis || q.rel > view || q.rel + q.len < -9) continue; X = q.x; Y = q.y - (KEEP[q.t] ? 0 : Math.max(0, -1.2 - q.rel - q.len) * 1.9); Z = q.rel; fade = fr && q.e ? .16 : 1; R.off = (q.br || 0) * 512; DRAW[q.t](q); if (fr && (q.m || q.e)) R.put(R.ad, 'quad', X, 1.2 + Y, Z - .3, 2.6, 2.8, 1, 0, [.5, .85, 1], .35, 1, 1, 0, 0); }
+    fade = 1; R.off = 0;
   };
   const GOLD = [1, .72, .16], GOLD2 = [1, .9, .5];
   E.coins = (g, t, view) => {
     const C = g.track.coins, far = Math.min(view, 80);
-    for (let i = 0; i < C.n; i++) { const c = C.a[i]; if (c.dead) continue; const z = c.z - g.dist; if (z > far || z < -6) continue; const a = t * 4.2 + c.z * .35, y = c.y + sin(t * 3 + c.z) * .05; R.put(R.op, 'cyl', c.x, y, z, .56, .09, .56, a, GOLD, 1, .55, 7, 0, 0, 1.5708); R.put(R.op, 'cyl', c.x, y, z, .34, .115, .34, a, GOLD2, 1, 1.1, 0, 0, 0, 1.5708); if (z < 45) R.put(R.ad, 'quad', c.x, y, z, 1.15, 1.15, 1, 0, GOLD, .32, 1, 1); }
+    for (let i = 0; i < C.n; i++) { const c = C.a[i]; if (c.dead) continue; const z = c.z - g.dist; if (z > far || z < -6) continue; R.off = (c.br || 0) * 512; const a = t * 4.2 + c.z * .35, y = c.y + sin(t * 3 + c.z) * .05; R.put(R.op, 'cyl', c.x, y, z, .56, .09, .56, a, GOLD, 1, .55, 7, 0, 0, 1.5708); R.put(R.op, 'cyl', c.x, y, z, .34, .115, .34, a, GOLD2, 1, 1.1, 0, 0, 0, 1.5708); if (z < 45) R.put(R.ad, 'quad', c.x, y, z, 1.15, 1.15, 1, 0, GOLD, .32, 1, 1); }
+    R.off = 0;
   };
   const ITEM = { gem: [14, '#5cf2ff'], cell: [12, '#4dff9a'], clock: [11, '#ffffff'], core: [13, '#ffe14d'] };
   E.items = (g, t, view) => {
     T = t; const I = g.track.items;
     for (let i = 0; i < I.n; i++) {
-      const q = I.a[i]; if (q.dead) continue; Z = q.z - g.dist; if (Z > view || Z < -6) continue; const P = N.POWERS[q.id], d = P ? [P.tile, P.color] : ITEM[q.id], c = N.rgb(d[1]); X = q.x; Y = q.y + .25 + sin(t * 2.6 + q.z) * .1;
-      if (P) { for (let k = 0; k < 2; k++) { S.id().t(X, Y, Z).ry(t * (k ? -1.6 : 2)).rx(k * 1.1 + .3); R.putM(R.op, 'torus', S.m, 1.25, 1.25, 1.1, c, 1, 1.5); } R.put(R.ad, 'sphere', X, Y, Z, 1.15, 1.15, 1.15, 0, c, .9, 1, 11, 0, 0); l('quad', 0, 0, -.1, .8, .8, 1, WH, 1.7, 3, d[0]); l('quad', 0, 0, 0, 3, 3, 1, c, .55, 1); l('quad', 0, 3, .2, 1, 7, 1, c, .35, 8); }
+      const q = I.a[i]; if (q.dead) continue; Z = q.z - g.dist; if (Z > view || Z < -6) continue; R.off = (q.br || 0) * 512; const U = q.pu ? N.PU.DEF[q.id] : null, P = U ? null : N.POWERS[q.id], d = U ? [U.tile, N.PU.colorOf(q)] : P ? [P.tile, P.color] : ITEM[q.id], c = N.rgb(d[1]); X = q.x; Y = q.y + .25 + sin(t * 2.6 + q.z) * .1;
+      if (U) { // moć za torbu: šestougaona kapsula koja se okreće, da se odmah razlikuje od običnih pojačanja
+        for (let k = 0; k < 6; k++) { const a = k * 1.0472 + t * 1.6; o('box', cos(a) * .72, 0, sin(a) * .72, .1, 1.35, .1, c, 0, 1.7); } for (const s of [-1, 1]) { o('cyl', 0, s * .74, 0, 1.6, .12, 1.6, DK, 2); R.put(R.ad, 'floor', X, Y + s * .82, Z, 2.1, 1, 2.1, t, c, 1.1, 1, 5); }
+        l('quad', 0, 0, -.8, 1.15, 1.15, 1, WH, 1.9, 3, d[0]); l('quad', 0, 0, 0, 3.4, 3.4, 1, c, .7, 1); l('floor', 0, -Y + .05, 0, 2.4, 1, 2.4, c, 1, 5); l('quad', 0, 3.4, .2, 1.3, 8, 1, c, .6, 8); }
+      else if (P) { for (let k = 0; k < 2; k++) { S.id().t(X, Y, Z).ry(t * (k ? -1.6 : 2)).rx(k * 1.1 + .3); R.putM(R.op, 'torus', S.m, 1.25, 1.25, 1.1, c, 1, 1.5); } R.put(R.ad, 'sphere', X, Y, Z, 1.15, 1.15, 1.15, 0, c, .9, 1, 11, 0, 0); l('quad', 0, 0, -.1, .8, .8, 1, WH, 1.7, 3, d[0]); l('quad', 0, 0, 0, 3, 3, 1, c, .55, 1); l('quad', 0, 3, .2, 1, 7, 1, c, .35, 8); }
       else if (q.id === 'gem') { S.id().t(X, Y, Z).ry(t * 2.4); R.putM(R.op, 'octa', S.m, .55, .95, .55, c, 1, .5, 6); l('quad', 0, 0, 0, 2.4, 2.4, 1, c, .6, 1); }
       else { S.id().t(X, Y, Z).ry(t * 2); R.putM(R.op, 'octa', S.m, .95, .95, .95, [c[0] * .25, c[1] * .25, c[2] * .25], 1, .3, 8); R.putM(R.ad, 'octa', S.m, 1.25, 1.25, 1.25, c, .5, 1, 11); l('quad', 0, 0, -.6, .8, .8, 1, WH, 1.8, 3, d[0]); l('quad', 0, 0, 0, 3.2, 3.2, 1, c, .8, 1); l('floor', 0, -Y + .05, 0, 2, 1, 2, c, 1, 5); l('quad', 0, 3, .2, 1.2, 7, 1, c, .5, 8); }
     }
+    R.off = 0;
+  };
+  /* Mine na mojoj stazi: crvena zaustavlja, zelena usporava. Krug na podu i stub svetla vide se izdaleka. */
+  E.mines = (g, t, view) => {
+    T = t; fade = 1; for (const m of g.mines) {
+      Z = m.z - g.dist; if (Z > view || Z < -4) continue; X = m.x; Y = 0; R.off = m.br * 512; const c = N.rgb(m.red ? N.PU.RED : N.PU.GREEN), k = m.vis, p = .6 + .4 * sin(t * (Z < 25 ? 20 : 9)), end = m.t < 1.5 ? .4 + .6 * Math.abs(sin(t * 12)) : 1;
+      o('cyl', 0, .1 * k, 0, 1.5 * k, .2, 1.5 * k, DK, 2); o('torus', 0, .24, 0, .01, .01, .01, c); o('sphere', 0, .34 * k, 0, .74 * k, .62 * k, .74 * k, c, 0, 1.2 + p); for (let i = 0; i < 6; i++) { const a = i * 1.0472 + t * .8; o('box', cos(a) * .72 * k, .24, sin(a) * .72 * k, .16, .1, .16, c, 0, 1.4 * p); }
+      l('floor', 0, .06, 0, 2.6 + (1 - k) * 5, 1, 2.6 + (1 - k) * 5, c, 1.3 * end, 5); l('floor', 0, .05, 0, 2.3, 1, 2.3, c, .8 * end, 1); l('quad', 0, 1.7, 0, 1, 3.4, 1, c, .8 * end, 8, 0, 0, 0); l('quad', 0, 1.75, -.1, .95, .95, 1, m.red ? c : WH, 1.6 * end, 3, m.red ? 115 : 9);
+    }
+    R.off = 0;
   };
 
   /* ── Bosovi ── */
