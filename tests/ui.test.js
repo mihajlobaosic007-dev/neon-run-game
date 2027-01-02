@@ -42,7 +42,7 @@ const PARTS = {
   async modes() {
     const t = await open({ view: { deviceScaleFactor: 1 } }); await seed(t);
     for (const m of ['classic', 'course', 'time', 'coin', 'survival', 'daily', 'boss']) {
-      await ev(t, m => { document.getElementById('over').innerHTML = ''; NR.UI.show('menu'); NR.UI.mode(m); NR.UI.act('play'); }, m);
+      await ev(t, m => { document.getElementById('over').innerHTML = ''; NR.UI.show('menu'); NR.UI.mode(m); if (m === 'daily') { NR.UI.enterRun(); NR.Game.start('daily'); } else NR.UI.act('play'); }, m); // pravi tok izazova (sa serverom) je u tests/online.test.js
       const r = await ev(t, async m => { const N = NR, G = N.Game, ids = Object.keys(N.POWERS), W = new Set(), B = new Set(), E = new Set(); N.Main.manual = true; let bad = null; const f = c => { W.add(G.world); if (G.boss) B.add(G.boss.id); if (G.ev) E.add(G.ev.id); const v = [G.run.score, G.run.coins, G.dist, G.p.x, G.p.y, G.energy]; if (v.some(q => !isFinite(q)) && !bad) bad = v; };
         const lim = m === 'classic' || m === 'boss' ? 240 : 100; for (let s = 0; s < lim * 4 && ['run', 'dying', 'ending'].includes(G.state); s++) { if (G.state === 'run') { G.grace = 1; if (m === 'survival') G.fuel = s > 300 ? G.fuel : 100; if (s % 24 === 5) G.activate(ids[(s / 24 | 0) % ids.length]); if (s % 50 === 9) { G.energy = 100; G.dash(); } if (G.boss && G.boss.state === 'fight' && s % 6 === 0) G.boss.shots.push(0); if (s % 7 === 0) G.move(s % 2 ? 1 : -1); if (s % 11 === 0) G.jump(); if (s % 13 === 0) G.slide(); } for (let i = 0; i < 15; i++) G.update(1 / 60); f(); if (s % 5 === 0) await new Promise(r => requestAnimationFrame(r)); }
         if (G.state === 'run') { G.grace = 0; G.pause(); G.abort(); } for (let i = 0; i < 400 && G.state !== 'over'; i++) G.update(1 / 60); N.Main.manual = false; const x = N.Save.data.modes[m]; return { st: G.state, cur: N.UI.cur, W: W.size, B: [...B], E: [...E], bad, runs: x.runs, score: Math.floor(G.run.score), coins: G.run.coins, dist: Math.round(G.run.dist) }; }, m);
@@ -52,10 +52,10 @@ const PARTS = {
   },
   async net() {
     const db = { leaderboard: { free: { p1: { name: 'Stari', score: 5000 }, p2: { name: '<img src=x onerror=window.__x=1>', score: 7000 } } } }, t = await open({ db }); await seed(t);
-    const run = s => ev(t, s => NR.Board.submit({ mode: 'classic', score: s, time: 100, day: NR.utcDay() }), s), txt = async () => { await ev(t, () => { NR.UI.show('menu'); NR.UI.show('board'); }); await until(t, () => document.querySelector('#lb') && !document.querySelector('.spin')); return t.page.$eval('#lb', e => e.textContent); };
+    const txt = async () => { await ev(t, () => { NR.UI.show('menu'); NR.UI.show('board'); }); await until(t, () => document.querySelector('#lb') && !document.querySelector('.spin')); return t.page.$eval('#lb', e => e.textContent); };
     ok((await txt()).includes('Stari'), 'učitani stari igrači'); ok(!await ev(t, () => window.__x), 'tuđe ime ne može da pokrene kod');
-    await run(12000); const all = t.fb.leaderboard.v2.all; ok(Object.values(all)[0].score === 12000, 'rezultat poslat', all); ok(/Test/.test(await txt()), 'vidim sebe na listi'); await run(9000); ok(Object.values(all)[0].score === 12000, 'slabiji rezultat ne ruši rekord'); await run(99999999); ok(Object.values(all)[0].score === 12000, 'nemoguć rezultat se ne šalje');
-    db.__fail = true; await run(15000); ok(/Nema veze/.test(await txt()), 'bez mreže: jasna poruka i poslednja lista'); db.__fail = false; await ev(t, () => NR.Board.flush()); ok(Object.values(all)[0].score === 15000, 'po povratku mreže rezultat stiže');
+    db.leaderboard.v2 = { all: { q1: { name: 'Novi', score: 9000, ts: 5 }, q2: { name: 'Raniji', score: 9000, ts: 3 } } }; const two = await txt(); ok(two.indexOf('Raniji') < two.indexOf('Novi') && two.indexOf('Novi') < two.indexOf('Stari'), 'redosled: poeni, pa ko je ranije', two); ok(!t.calls.some(c => c[0] !== 'GET'), 'igra nikad ne piše u bazu', t.calls.filter(c => c[0] !== 'GET'));
+    db.__fail = true; ok(/Nema veze/.test(await txt()), 'bez mreže: jasna poruka i poslednja lista'); db.__fail = false;
     db.__deny = true; await ev(t, () => { NR.Board.cache = {}; }); ok(/nije dostupna/.test(await txt()), 'odbijen pristup: jasna poruka'); db.__deny = false; db.leaderboard = {}; ok(/Još nema rezultata/.test(await txt()), 'prazna lista');
     return t;
   },

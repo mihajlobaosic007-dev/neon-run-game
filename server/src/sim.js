@@ -21,7 +21,7 @@ class Sim {
   constructor(o) { // {mode, map, seed, loadout}
     this.N = pool.pop() || (made++, instance()); this.G = this.N.Game; this.o = o; this.ev = []; this.log = []; this.i = 0;
     if (!this.N._tap) { this.N._tap = true; const N = this.N; for (const e of ['cast', 'reflect', 'down', 'revive', 'finish', 'drained', 'fxBlock', 'puAsk', 'puUse', 'puHit', 'puBlock', 'puMine', 'puMiss']) N.on(e, (a, b) => { if (N._sim) N._sim.ev.push([e, a, N.Game.tick, b]); }); }
-    this.N._sim = this; this.G.onInput = null; this.G.start(o.mode, { seed: o.seed, map: o.map, mp: { loadout: o.loadout } });
+    this.N._sim = this; this.G.onInput = null; if (o.opt) this.G.start(o.mode, o.opt); /* trka jednog igrača: dnevni izazov i provera rekorda */ else this.G.start(o.mode, { seed: o.seed, map: o.map, mp: { loadout: o.loadout } });
   }
   get tick() { return this.G.tick; }
   push(t, c, a) { this.log.push(a === undefined ? [t, c] : [t, c, a]); }

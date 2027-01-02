@@ -79,12 +79,12 @@
     R.clear(); let dist, tr, p, px = 0, py = 0, sp = 0; const sk = skin();
     if (run) {
       const a = G.state === 'run' ? N.clamp(G.acc / N.STEP, 0, 1) : 1; dist = G.dist; p = G.p; px = N.lerp(p.px, p.x, a) + p.bump; py = N.lerp(p.py, p.y, a); sp = live ? G.speed : 0; tr = G.track; W.blend(G.world, D);
-      const ch = G.ch && G.ch.id === 'balance' ? G.ch : null; tr.path.fill(dist, PB, z => tr.spread(z), ch ? z => N.Challenge.tilt(ch, z) : null); V.org = tr.path.org; V.hitT = (V.hitT || 0) + D;
+      const ch = G.ch && G.ch.id === 'balance' ? G.ch : null; tr.path.fill(dist, PB, z => tr.spread(z), ch ? z => N.Challenge.tilt(ch, z) : null, G.br); V.org = tr.path.org; V.hitT = (V.hitT || 0) + D;
       camRun(dt, p, px, py, asp);
       const fog = G.mods.includes('fog') ? 1.9 : 1; env.fogMul = fog; N.Deck.draw(tr, dist, t, view); N.ChView.draw(G, dist, t, view);
       N.Entities.obstacles(G, t, view); N.Entities.coins(G, t, view); N.Entities.items(G, t, view); N.Entities.mines(G, t, view); N.Entities.boss(G, t);
-      R.off = G.br * 512;       drawRunner(sk, px, py, t, D, dist); N.PuView.self(px, py, t, D, dist); R.off = 0; N.PuView.shots(px, py, t, D, dist, view); if (G.mp) N.MpHud.draw(t, dist, px, D, view);
-      if (G.mode === 'classic' && N.Save.data.settings.ghost && G.state === 'run' && N.Ghost.at(G.run.time, gh)) { const gz = gh.d - dist; if (gz > -5 && gz < 60) N.Runner.draw(GH, { x: gh.x, y: gh.y, z: gz, t, phase: gh.d * 1.05, air: gh.y > .1 ? 1 : 0, vy: 0, alpha: .32 }); }
+      R.off = G.br * 512;       drawRunner(sk, px, py, t, D, dist); N.PuView.self(px, py, t, D, dist); R.off = 0; R.off = G.br && G.fork && G.fork.grand ? G.br * 512 : 0; N.PuView.shots(px, py, t, D, dist, view); R.off = 0; if (G.mp) N.MpHud.draw(t, dist, px, D, view);
+      if (G.mode === 'classic' && N.Save.data.settings.ghost && G.state === 'run' && N.Ghost.at(G.run.time, gh)) { const gz = gh.d - dist; const gf = tr.forkAt(gh.d); if (gz > -5 && gz < 60 && !(gf && gf.grand && gh.d > gf.zl)) N.Runner.draw(GH, { x: gh.x, y: gh.y, z: gz, t, phase: gh.d * 1.05, air: gh.y > .1 ? 1 : 0, vy: 0, alpha: .32 }); }
     } else {
       const mv = V.still ? 0 : 7.5 * dt; V.dist -= mv; if (V.dist < 400) V.dist += 4800; dist = V.dist; sp = 0; W.blend(V.menuWorld, dt); tr = MT; MT.gates[0].world = W.cur; if (MT.gates[0].map.w !== W.cur || !MT.pick) MT.gates[0].map = V.menuMap && V.menuMap.w === W.cur ? V.menuMap : N.mapsOf(W.cur)[0]; if (V.menuMap && V.menuMap.w === W.cur) MT.gates[0].map = V.menuMap; MT.path.fill(dist, PB); V.org = MT.path.org; camMenu(dt, asp); N.Deck.draw(MT, dist, t, view);
       V.spin = N.damp(V.spin, 0, 1.6, dt); V.yaw += V.spin * dt; if (!V.hold && Math.abs(V.spin) < .3) V.yaw = N.damp(V.yaw, Math.PI + Math.sin(t * .5) * .45, 1.6, dt);
@@ -99,12 +99,12 @@
     const e = Object.assign(env, W.env); e.fogD = W.env.fogD * (e.fogMul && run ? e.fogMul : 1) * (view < 120 ? 1.2 : 1); e.t = t; e.dist = dist; ground(e, run ? D : dt);
     e.rear = run && N.ChView.rear && N.ChView.rear(G) && V.orb < .05 && !V.winT ? N.ChView.rearBox(asp) : null;
     const fr = run && G.pow.freeze > 0, sl = run && G.pow.slow > 0; e.pulse = N.Audio ? N.Audio.beat() : 0; e.hot = run && G.boss && G.boss.state !== 'die' ? .7 + .3 * Math.sin(t * 6) : 0; e.tint = N.rgb(sk.c[2]);
-    e.ab = red() ? 0 : F.ab + (sl ? .02 : 0) + (run && fast(G) ? .02 : 0); e.blur = run && !red() ? N.clamp((fast(G) ? .9 : 0) + (sp - 24) / 30, 0, 1) : 0; e.sat = G.state === 'dying' && run ? .55 : fr ? .8 : 1.12; e.flash = F.flash; e.gl = V.gl = run && !red() ? N.damp(V.gl || 0, G.glitch > 0 ? Math.min(1, G.glitch / 1.2) : 0, 8, dt) : 0; if (run && red() && G.glitch > 0) e.sat = .8;
+    e.ab = red() ? 0 : F.ab + (run && G.rw ? .07 : 0) + (sl ? .02 : 0) + (run && fast(G) ? .02 : 0); e.blur = run && !red() ? N.clamp((fast(G) || G.rw ? .9 : 0) + (sp - 24) / 30, 0, 1) : 0; e.sat = run && G.rw ? .28 : G.state === 'dying' && run ? .55 : fr ? .8 : 1.12; e.flash = F.flash; e.gl = V.gl = run && !red() ? N.damp(V.gl || 0, G.glitch > 0 ? Math.min(1, G.glitch / 1.2) : 0, 8, dt) : 0; if (run && red() && G.glitch > 0) e.sat = .8;
     e.edge = V.edge || (V.edge = [0, 0, 0]); const g = run && G.state === 'run' ? [fr ? .06 : sl ? .10 : 0, fr ? .22 : 0, fr ? .32 : sl ? .22 : 0] : [0, 0, 0]; if (run && ((G.mode === 'survival' && G.fuel < 25) || (G.clock > 0 && G.clock < 6))) g[0] += .25 + .2 * Math.sin(t * 9); if (run && G.state === 'run') N.PuView.edge(g, t); for (let i = 0; i < 3; i++) e.edge[i] = g[i] + F.edge[i];
     R.frame(e);
   };
   /* Visina tla prati stazu sporo i nikad joj ne prilazi preblizu */
-  function ground(e, dt) { const y = V.org.y; V.base = V.base === undefined ? y : N.damp(V.base, y, .4, dt); let m = 0; for (let i = 8; i < N.Path.NN; i++) m = Math.min(m, PB.a[i * 4 + 1]); const D = N.World.DEEP, f = w => Math.min(V.base - y, m + D[w] - 9) - D[w]; e.gA = f(e.skyA); e.gB = f(e.skyB); e.gy = Math.min(e.gA, e.gB); }
+  function ground(e, dt) { const y = V.org.y; V.base = V.base === undefined ? y : N.damp(V.base, y, .4, dt); let m = 0; for (let t = 0; t < (PB.two ? 9 : 1); t += 3) for (let i = 8; i < N.Path.NN; i++) m = Math.min(m, PB.a[(t * N.Path.NN + i) * 4 + 1]); const D = N.World.DEEP, f = w => Math.min(V.base - y, m + D[w] - 9) - D[w]; e.gA = f(e.skyA); e.gB = f(e.skyB); e.gy = Math.min(e.gA, e.gB); }
   const GH = N.SKINS.find(s => s.id === 'holo');
 
   function drawRunner(sk, px, py, t, dt, dist) {

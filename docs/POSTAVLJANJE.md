@@ -56,6 +56,10 @@ Broj instanci mora da ostane **1** (vidi ograničenja u [ARHITEKTURA.md](ARHITEK
 
 Server i sajt moraju da se osveže **zajedno**, jer 5.0 ne može da igra uživo sa starom verzijom. Nova podešavanja nisu potrebna. Dok se server pokreće, mečevi koji su u toku se poništavaju bez poraza.
 
+### Prelazak na 6.0
+
+I ovde server i sajt idu **zajedno**. Nova podešavanja nisu potrebna. Pri prvom pokretanju server jednom uradi dve stvari: skloni dogovorene stare redove sa rang liste (kopija ostaje u `mp/archive/cleanup-6`) i zauzme postojeća imena. Izveštaj o duplim imenima je u `mp/audit/usernames`. Ako to ne uspe, server se ne pokreće, a razlog piše u Render logu.
+
 ## 5. Poveži igru sa serverom
 
 U `js/config.js` upiši adresu servera kod `serverUrl`, npr. `'https://neon-run.onrender.com'`, i otpremi taj fajl. Proveri sa dva telefona: UŽIVO → Privatna soba → pošalji kod.
@@ -69,7 +73,7 @@ U `js/config.js` upiši adresu servera kod `serverUrl`, npr. `'https://neon-run.
 3. **Rules**: sačuvaj stara pravila sa strane, nalepi sadržaj `firebase.rules.json` i klikni **Publish**.
 4. Odigraj još jednu trku i jedan meč uživo i proveri da oba rezultata stižu.
 
-Ako pravila objaviš pre koraka 1 i 3, novi rezultati se odbijaju dok ih ne završiš (igra ih čuva i šalje kasnije). Stari rezultati ostaju vidljivi.
+Od 6.0 pravila dozvoljavaju svima da čitaju rang liste, a pisanje samo serveru. Ko još ima staru verziju igre (5.x) moraće da je osveži da bi mu se rezultati upisivali.
 
 ## Ako nešto ne radi
 

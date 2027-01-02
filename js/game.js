@@ -6,19 +6,20 @@
   const g = N.Game = { state: 'idle', run: null, track: null, p: null, boss: null };
 
   g.start = function (mode, opt = {}) {
-    const mp = g.mp = opt.mp || null, s = N.Save.data, day = N.utcDay(), cfg = mode === 'daily' ? N.dailyConfig(day) : null;
+    /* opt.cfg: početno stanje trke koju server ponavlja. Sve što utiče na stazu mora da bude u g.cfg, inače rezultat ne bi bio isti. */
+    const mp = g.mp = opt.mp || null, s = opt.cfg || N.Save.data, cfg = mode === 'daily' ? opt.daily || N.dailyConfig(N.bgDay()) : null, day = cfg ? cfg.day : N.bgDay();
     const seed = opt.seed !== undefined ? opt.seed : cfg ? cfg.seed : (Math.random() * 4294967296) >>> 0;
     const M = s.maps, world = opt.world !== undefined ? opt.world : cfg ? cfg.world : mode === 'boss' ? 0 : undefined, map = opt.map || (opt.tutorial ? 'city1' : undefined);
     g.hold = false; g.mode = mode; g.mods = cfg ? cfg.mods : [];
     g.tut = !!opt.tutorial;
-    g.track = new N.Track({ seed, mode, world, map, recent: cfg || mp ? [] : M.recent, recentCh: cfg || mp ? [] : M.ch, mods: g.mods, level: mp ? 10 : s.level, tutorial: g.tut }); g.world = g.track.world; g.map = g.track.map; g.ch = null; g.rew = null; g.far = 0; g.grav = 1; g.ice = false; g.fly = 0; g.win = false;
+    g.track = new N.Track({ seed, mode, world, map, recent: cfg || mp ? [] : M.recent, recentCh: cfg || mp ? [] : M.ch, mods: g.mods, level: mp ? 10 : s.level, tutorial: g.tut }); g.log = []; g.cfg = mp || cfg ? null : { m: mode, s: seed, l: s.level, r: M.recent.slice(), c: M.ch.slice(), t: g.tut ? 1 : 0, p: map || '' }; g.world = g.track.world; g.map = g.track.map; g.ch = null; g.rew = null; g.far = 0; g.grav = 1; g.ice = false; g.fly = 0; g.win = false;
     g.dist = 0; g.speed = 0; g.time = 0; g.acc = 0; g.md = 0; g.ts = 1; g.stateT = 0; g.segI = -1; g.seg = null; g.ev = null; g.boss = null; g.hint = '';
     g.p = { lane: 1, from: 1, x: 0, px: 0, y: 0, py: 0, vy: 0, air: false, slide: 0, jumpBuf: 0, slideBuf: 0, laneT: -9, leftLane: 1, jumpT: -9, slideT: -9, h: H_STAND, ground: 0, lean: 0, bump: 0, run: 0, slam: false, fall: 0 };
     g.pow = {}; Object.keys(N.POWERS).forEach(k => { g.pow[k] = 0; });
-    g.energy = 35; g.dashT = 0; g.grace = 0; g.chain = 0; g.mult = 1; g.comboT = 0; g.coinStreak = 0; g.coinT = 0; g.hitstop = 0;
+    g.energy = 35; g.runS = 0; g.dashT = 0; g.grace = 0; g.chain = 0; g.mult = 1; g.comboT = 0; g.coinStreak = 0; g.coinT = 0; g.hitstop = 0;
     g.clock = mode === 'time' ? 75 : mode === 'coin' ? 60 : 0; g.lives = mode === 'boss' ? 3 : mp ? N.MP.LIVES[mode] || 1 : 1; g.fuel = 100;
-    g.tick = 0; g.cl = 0; g.finTick = 0; g.outTick = 0; g.down = false; g.catchTo = 0; g.frost = 0; g.mirror = 0; g.imm = 0; g.heal = 0; g.ab = mp && mode === 'arena' ? ['a', 'b'].map(k => ({ id: N.MP.loadout(mp.loadout)[k], cd: 6 })) : null;
-    g.run = { mode, day, seed, score: 0, coins: 0, bonusCoins: 0, dist: 0, time: 0, dodged: 0, jumps: 0, slides: 0, dashes: 0, near: 0, perfects: 0, powers: 0, pu: 0, puUsed: 0, forks: 0, combo: 1, bosses: 0, bossSeen: 0, events: 0, cleanDist: 0, topSpeed: 0, worldsSeen: [N.WORLDS[g.world].id], mapsSeen: [g.map.id], map: g.map.id, challenges: 0, falls: 0, chs: [], hits: 0, cause: '', settled: false }; if (mp) Object.assign(g.run, { mp: true, casts: 0, hitsBy: 0, downs: 0 });
+    g.tick = 0; g.finTick = 0; g.outTick = 0; g.down = false; g.catchTo = 0; g.frost = 0; g.mirror = 0; g.imm = 0; g.heal = 0; g.ab = mp && mode === 'arena' ? ['a', 'b'].map(k => ({ id: N.MP.loadout(mp.loadout)[k], cd: 6 })) : null;
+    g.run = { mode, day, seed, score: 0, coins: 0, bonusCoins: 0, dist: 0, time: 0, dodged: 0, jumps: 0, slides: 0, dashes: 0, near: 0, perfects: 0, powers: 0, pu: 0, puUsed: 0, rewinds: 0, forks: 0, grand: 0, combo: 1, bosses: 0, bossSeen: 0, events: 0, cleanDist: 0, topSpeed: 0, worldN: 0, worldsSeen: [N.WORLDS[g.world].id], mapsSeen: [g.map.id], map: g.map.id, challenges: 0, falls: 0, chs: [], hits: 0, cause: '', settled: false }; if (mp) Object.assign(g.run, { mp: true, casts: 0, hitsBy: 0, downs: 0 });
     N.PU.reset(g); g.cleanFrom = 0; g.ghostRec = []; g.ghostT = 0;
     g.track.gen(AHEAD);
     g.speed = g.track.speedAt(0) * .6;
@@ -49,7 +50,7 @@
   g.invuln = () => g.dashT > 0 || g.god > 0 || g.pow.dash > 0 || g.catchTo > 0;
 
   /* ── Komande po broju: trka uživo ih beleži uz korak, da server može da ponovi istu trku ── */
-  g.input = code => { if (g.mp) { if (g.state !== 'run' || g.hold) return; if (g.onInput) g.onInput(g.tick, code); } g.apply(code); };
+  g.input = code => { if (g.state !== 'run') return; if (g.mp) { if (g.hold) return; } else g.log.push(g.tick, code); if (g.onInput) g.onInput(g.tick, code); g.apply(code); };
   g.apply = (code, arg) => {
     switch (code) { case 1: return g.move(-1); case 2: return g.move(1); case 3: return g.jump(); case 4: return g.slide(); case 5: return g.dash(); case 6: return cast(0); case 7: return cast(1); case 8: case 9: if (running()) N.PU.use(g, code - 8); return; case 10: case 11: if (g.state === 'run') N.PU.replace(g, code - 10); return; }
     if (g.mp && code >= 20) effect(N.MP.FXN[code], arg || 0);
@@ -104,7 +105,8 @@
     if (g.mode === 'coin') { const c = Math.min(g.run.coins, Math.max(5, Math.floor(g.run.coins * .1))); g.run.coins -= c; return stumble(o, '−' + c); }
     if (g.mode === 'survival') { g.fuel -= 30; if (g.fuel > 0) return stumble(o, '−30%'); }
     if (g.mode === 'boss') { g.lives--; if (g.lives > 0) return stumble(o, '−1 ♥'); }
-    if (mp()) { if (g.mode === 'race') return stumble(o, 'SUDAR'); g.lives--; if (g.lives > 0) return stumble(o, '−1 ♥'); if (g.mode === 'coop') { stumble(o, ''); return goDown(); } g.outTick = g.tick; }
+    if (mp()) { if (g.mode === 'race') return stumble(o, 'SUDAR'); g.lives--; if (g.lives > 0) return stumble(o, '−1 ♥'); if (N.PU.second(g, lost)) { g.lives = 1; return; } if (g.mode === 'coop') { stumble(o, ''); return goDown(); } g.outTick = g.tick; }
+    if (!mp() && N.PU.second(g, lost)) { if (g.mode === 'boss') g.lives = 1; return; }
     if (pit) { g.p.fall = 1; g.p.vy = Math.min(g.p.vy, 0); }
     g.state = 'dying'; g.stateT = 0; N.emit('death', o, lost);
   }
@@ -119,9 +121,9 @@
     const rel = o.z - g.dist; o.rel = rel;
     if (o.dead) { return; }
     switch (o.m) {
-      case 'sweep': { const w = .5 + .5 * Math.sin(g.md * o.f + o.ph); o.x = N.lerp(o.xa, o.xb, w); break; }
+      case 'sweep': { const w = .5 + .5 * N.sin(g.md * o.f + o.ph); o.x = N.lerp(o.xa, o.xb, w); break; }
       case 'on': if (frozen) o.off = N.damp(o.off, 0, 3, dt); o.rel = rel * (1 + o.kf * o.off); break;
-      case 'fall': { const tt = rel / Math.max(g.speed, 8), y = tt > 1.15 ? 18 : tt > .6 ? 18 * ((tt - .6) / .55) ** 2 : 0; if (frozen) { o.hold = true; } else { if (o.hold && rel < g.speed * .5) o.off = 0; o.hold = false; if (y === 0 && !o.fired && rel > 0) { o.fired = true; N.emit('land3d', o); } o.y = y; } o.tele = N.clamp((1.9 - tt) / .5, 0, 1); break; }
+      case 'fall': { const tt = rel / Math.max(g.speed, 8), y = tt > 1.15 ? 18 : tt > .6 ? 18 * ((tt - .6) / .55) * ((tt - .6) / .55) : 0; if (frozen) { o.hold = true; } else { if (o.hold && rel < g.speed * .5) o.off = 0; o.hold = false; if (y === 0 && !o.fired && rel > 0) { o.fired = true; N.emit('land3d', o); } o.y = y; } o.tele = N.clamp((1.9 - tt) / .5, 0, 1); break; }
       case 'proj': { const u = N.clamp(rel / o.r0, 0, 1.2); o.vis = u < 1 ? 1 : 0; if (u < 1 && !o.fired) { o.fired = true; N.emit('bossFire', o); } o.u = u; if (g.boss) { o.x = N.lerp(o.x0, g.boss.x + (o.k === 'X' ? 0 : o.x0), u * u); o.y = o.t === 'orb' ? g.boss.y * u * .8 : 0; } break; }
       case 'beam': { const t0 = o.v * 1.05; o.tele = N.clamp(1 - rel / t0, 0, 1); o.vis = rel < t0 ? 1 : 0; const on = rel <= 0 && rel > -o.len; if (on && !o.fired) { o.fired = true; N.emit('beamFire', o); } o.on = on; break; }
     }
@@ -162,7 +164,7 @@
     const b = g.boss; if (!b) return; b.t += dt; b.flash = Math.max(0, b.flash - dt * 4);
     if (b.state === 'enter') { const k = N.ease(b.t / 2.2); b.z = N.lerp(75, 25, k); b.y = N.lerp(16, 4.6, k); if (b.t > 2.2) { b.state = 'fight'; b.t = 0; } }
     else if (b.state === 'fight') {
-      if (!frozen) { b.x = N.damp(b.x, Math.sin(b.t * .9) * 1.9, 3, dt); b.y = 4.6 + Math.sin(b.t * 1.7) * .4; }
+      if (!frozen) { b.x = N.damp(b.x, N.sin(b.t * .9) * 1.9, 3, dt); b.y = 4.6 + N.sin(b.t * 1.7) * .4; }
       for (let i = b.shots.length - 1; i >= 0; i--) { b.shots[i] += dt / .4; if (b.shots[i] >= 1) { b.shots.splice(i, 1); b.hp--; b.flash = 1; score(200); N.emit('bossHit', b); if (b.hp <= 0) { bossEnd(true); break; } } }
       if (b.state === 'fight' && g.dist > b.seg.z1 - 4) bossEnd(false);
     } else if (b.state === 'die') { b.y -= dt * 2.2; b.z += dt * 5; if (b.t > 1.7) g.boss = null; }
@@ -184,8 +186,9 @@
     if (g.pow.shield > 0 && why !== 'gate' && why !== 'miss') { g.pow.shield = 0; g.grace = 1.2; if (why === 'fall') { p.vy = V0; p.air = true; } N.emit('shieldHit', p); return; }
     c.tries++; g.run.falls++; g.run.hits++; endClean(); breakCombo(); if (g.ev) g.ev.failed = true; g.run.cause = 'ch_' + why; p.slide = 0;
     if (g.mode === 'time') g.clock = Math.max(1, g.clock - 4); if (g.mode === 'survival') g.fuel = Math.max(5, g.fuel - 12); if (g.mode === 'course' || g.mode === 'race') g.run.score = Math.max(0, g.run.score - 150);
-    if (lifeCh()) { g.lives--; if (g.lives <= 0) g.outTick = g.tick; }
-    const dead = (finite() && c.tries >= 3) || (lifeCh() && g.lives <= 0); if (why === 'fall') { p.fall = 1; p.vy = Math.min(p.vy, 0); p.air = true; }
+    if (lifeCh()) g.lives--; let dead = (finite() && c.tries >= 3) || (lifeCh() && g.lives <= 0);
+    if (dead && N.PU.spend(g)) { dead = false; c.tries = 2; if (lifeCh()) g.lives = 1; } // druga šansa u izazovu: još jedan pokušaj od kontrolne tačke
+    if (dead && lifeCh()) g.outTick = g.tick; if (why === 'fall') { p.fall = 1; p.vy = Math.min(p.vy, 0); p.air = true; }
     N.emit('chFail', c, why, dead); if (dead) { g.state = 'dying'; g.stateT = 0; N.emit('death', { t: 'ch_' + why, k: 'X', row: null }, 1); return; }
     g.rew = { t: 0, dur: why === 'fall' ? .8 : .95, why };
   }
@@ -214,16 +217,22 @@
       else if (s.k === 'ch') g.ch = s.ch;
       else if (s.k === 'finish') { g.win = true; g.finTick = g.tick; const t = Math.max(0, 200 - g.time) * 12, f = Math.max(0, 1500 - g.run.falls * 250); g.run.bonusCoins += 40; g.run.finished = 1; score(t + f, false); g.run.cause = 'finish'; g.state = 'ending'; g.stateT = -1.6; g.p.slide = 0; N.emit('finish', { time: Math.round(t), clean: f }); return; }
       else if (s.k === 'over') N.emit('overdrive');
-      else if (s.k === 'gate') { g.world = s.world; g.map = N.mapById(s.map); if (!g.run.mapsSeen.includes(s.map)) g.run.mapsSeen.push(s.map); const id = N.WORLDS[s.world].id; if (!g.run.worldsSeen.includes(id)) g.run.worldsSeen.push(id); score(200, false); N.emit('world', s.world, false); N.emit('map', g.map, false); }
+      else if (s.k === 'gate' || s.k === 'grand') { score(200, false); enter(s.map); }
     }
     if (S.length > 40) { S.splice(0, 20); g.segI -= 20; }
+  }
+
+  /* Ulazak u mapu: promena sveta se računa samo kad je svet zaista drugi */
+  function enter(id) {
+    const m = N.mapById(id), was = g.world; g.map = m; g.world = m.w; if (!g.run.mapsSeen.includes(id)) g.run.mapsSeen.push(id);
+    if (was !== m.w) { g.run.worldN++; const w = N.WORLDS[m.w].id; if (!g.run.worldsSeen.includes(w)) g.run.worldsSeen.push(w); N.emit('world', m.w, false); } N.emit('map', m, false);
   }
 
   /* ── Račvanje ── poslednji pravac koji je igrač pritisnuo pre razdvajanja bira granu; ako ništa ne pritisne, važi traka u kojoj trči,
      a iz srednje ide na onu koju tabla označava kao podrazumevanu (lakšu). */
   function forks() {
     const f = g.track.forkAt(g.dist); if (f !== g.fork) { if (g.fork && !f) N.emit('merge', g.fork); g.fork = f; if (!f || g.dist < f.zl) g.br = 0; if (f) { g.choice = g.p.lane - 1; N.emit('fork', f); } }
-    if (f && !g.br && g.dist >= f.zl) { g.br = g.choice || f.def; f.took = g.br; g.run.forks++; N.emit('route', g.br, f); }
+    if (f && !g.br && g.dist >= f.zl) { g.br = g.choice || f.def; const again = !!f.took; f.took = g.br; if (!again) { g.run.forks++; if (f.grand) { g.run.grand++; score(200, false); } } N.emit('route', g.br, f); if (f.grand) enter(N.Forks.route(f, g.br).map.id); }
   }
   function groundAt(p) {
     let h = 0; const O = g.track.obs;
@@ -265,11 +274,11 @@
     const sdt = dt * g.ts; g.time += dt; g.run.time += dt;
 
     /* brzina i put */
-    const mul = (g.seg && g.dist < g.seg.z1 && g.dist >= g.seg.z0 ? g.seg.mul : 1) * (g.br && g.fork ? N.Forks.RATE[N.Forks.route(g.fork, g.br).hard] : 1); g.track.mul = mul; const base = g.ch && g.dist < g.ch.last && g.ch.state !== 'done' ? g.ch.v : g.track.speedAt(g.dist); g.track.mul = 1;
+    const mul = (g.seg && g.dist < g.seg.z1 && g.dist >= g.seg.z0 ? g.seg.mul : 1) * (g.br && g.fork && !g.fork.grand ? N.Forks.RATE[N.Forks.route(g.fork, g.br).hard] : 1); g.track.mul = mul; const base = g.ch && g.dist < g.ch.last && g.ch.state !== 'done' ? g.ch.v : g.track.speedAt(g.dist); g.track.mul = 1;
     g.speed = N.damp(g.speed, base, 2.2, dt);
     const boost = g.catchTo > 0 ? 2.6 : g.frost > 0 && !g.invuln() ? .8 : g.pow.dash > 0 ? 1.55 : g.dashT > 0 ? 1.7 : 1, dz = g.speed * boost * N.PU.speed(g) * sdt;
     g.dist += dz; if (!frozen) g.md += dz; g.run.dist = g.dist; g.run.topSpeed = Math.max(g.run.topSpeed, g.speed * 3.6);
-    p.run += dz; if (g.dist > g.far) { score(g.dist - g.far); g.far = g.dist; }
+    p.run += dz; if (g.dist > g.far) { const s0 = g.run.score; score(g.dist - g.far); g.runS += g.run.score - s0; g.far = g.dist; }
     g.track.gen(g.dist + AHEAD); forks(); segments();
 
     /* bočno kretanje – u realnom vremenu, pa usporenje daje prednost */
@@ -280,7 +289,7 @@
     /* visina */
     p.ground = groundAt(p);
     if (p.jumpBuf > 0) p.jumpBuf -= dt; if (p.slideBuf > 0) p.slideBuf -= dt;
-    if (g.fly) { p.y = N.damp(p.y, 2.5 * Math.sin(Math.min(1, g.fly * 1.35) * 2.4), 7, sdt); p.air = true; p.vy = 0; if (g.fly > .93) p.vy = -4; }
+    if (g.fly) { p.y = N.damp(p.y, 2.5 * N.sin(Math.min(1, g.fly * 1.35) * 2.4), 7, sdt); p.air = true; p.vy = 0; if (g.fly > .93) p.vy = -4; }
     else if (p.air) {
       p.vy -= G * g.grav * sdt; p.y += p.vy * sdt;
       if (p.y <= p.ground && p.vy <= 0) { p.y = p.ground; p.air = false; const v = -p.vy; p.vy = 0; p.landT = g.time; N.emit('land', v); if (p.jumpBuf > 0) doJump(); else if (p.slideBuf > 0) doSlide(); }
@@ -294,7 +303,7 @@
       const o = O.a[i]; if (o.z - g.dist > AHEAD) continue; if (o.z + o.len < g.dist - 4) { o.rel = o.z - g.dist; continue; }
       moveObs(o, sdt, frozen);
       if (o.rel < 1 && here(o) && !g.catchTo && collide(o, frozen)) {
-        if (o.side && o.rel < -.9) { if (g.invuln()) kill(o, 'dash'); else bounce(o); } else { hit(o); if (g.state !== 'run') return; }
+        if (o.side && o.rel < -.9) { if (g.invuln()) kill(o, 'dash'); else bounce(o); } else { hit(o); if (g.state !== 'run' || g.rw) return; }
       }
     }
     chStep(sdt); if (g.rew || g.state !== 'run') return;
@@ -311,7 +320,7 @@
         if (lead > 0 && lead < (k === 'L' ? .27 : .2)) { g.run.perfects++; chain(2, 0); fill = 1; energy(10); N.emit('perfect', score(15)); } else fill = .5;
       } else if (!inv && r.kinds[p.leftLane] === 'X' && p.leftLane !== l && now() - p.laneT - front < .3) { g.run.near++; chain(3, 0); fill = 1; energy(12); N.emit('near', score(25), p.leftLane - l); }
       g.comboT = Math.min(1, g.comboT + fill);
-      if (r.hint) N.emit('hintDone', r.hint);
+      if (r.hint) { if (g.tut && g.track.rows.every(q => !q.hint || q.passed)) g.tut = false; N.emit('hintDone', r.hint); }
     }
     /* savet u tutorijalu */
     if (g.tut) { const r = g.track.rows.find(q => !q.passed && here(q)); const h = r && r.hint && r.z - g.dist < g.speed * 1.5 ? r.hint : ''; if (h !== g.hint) { g.hint = h; N.emit('hint', h, r); } }
@@ -321,7 +330,7 @@
     for (let i = 0; i < C.n; i++) {
       const c = C.a[i]; if (c.dead || !here(c)) continue; const dz2 = c.z - g.dist; if (dz2 > 24) continue;
       if (mag && dz2 < 20 && dz2 > -2) c.mag = 1;
-      if (c.mag) { c.mag += dt * 5; const k = 1 - Math.exp(-c.mag * 3.2 * dt * 3); c.x += (p.x - c.x) * k; c.y += (p.y + .9 - c.y) * k; c.z += (g.dist + .2 - c.z) * k; }
+      if (c.mag) { c.mag += dt * 5; const k = 1 - N.exp(-c.mag * 3.2 * dt * 3); c.x += (p.x - c.x) * k; c.y += (p.y + .9 - c.y) * k; c.z += (g.dist + .2 - c.z) * k; }
       if (Math.abs(c.z - g.dist) < .85 && Math.abs(c.x - p.x) < .85 && c.y > p.y - .35 && c.y < p.y + 2.2) {
         c.dead = true; g.coinStreak = now() - g.coinT < 1.1 ? g.coinStreak + 1 : 0; g.coinT = now(); addCoins(1); heal(1); score(5); energy(.9); g.comboT = Math.min(1, g.comboT + .05); N.emit('coin', c, g.coinStreak);
       }
@@ -340,7 +349,7 @@
 
     /* pravila režima */
     if (g.mode === 'time' || g.mode === 'coin') { const b = g.clock; g.clock -= sdt * (g.ch ? .45 : 1); if (Math.ceil(b) !== Math.ceil(g.clock) && g.clock < 5 && g.clock > 0) N.emit('tick'); if (g.clock <= 0) { g.clock = 0; finish('time'); } }
-    if (g.mode === 'survival') { const b = g.fuel; g.fuel -= sdt * (g.ch ? .3 : 1) * (3 + 5.5 * (1 - Math.exp(-g.time / 120))); if (b >= 25 && g.fuel < 25) N.emit('lowFuel'); if (g.fuel <= 0) { g.fuel = 0; finish('fuel'); } }
+    if (g.mode === 'survival') { const b = g.fuel; g.fuel -= sdt * (g.ch ? .3 : 1) * (3 + 5.5 * (1 - N.exp(-g.time / 120))); if (b >= 25 && g.fuel < 25) N.emit('lowFuel'); if (g.fuel <= 0) { g.fuel = 0; finish('fuel'); } }
 
     /* duh najboljeg trčanja */
     if (g.mode === 'classic' && !g.rew && g.ghostRec.length < 18000) { g.ghostT -= dt; if (g.ghostT <= 0) { g.ghostT += .1; g.ghostRec.push(Math.round(g.dist * 10), Math.round(p.x * 50), Math.round(p.y * 50)); } }
@@ -352,12 +361,10 @@
     if (!['run', 'dying', 'ending'].includes(g.state)) return;
     g.acc += Math.min(dt, .1);
     while (g.acc >= STEP) {
-      g.prevDist = g.dist; g.p.px = g.p.x; g.p.py = g.p.y;
-      step(STEP); g.acc -= STEP; if (g.state === 'over') { g.acc = 0; break; }
+      g.stepTick(); g.acc -= STEP; if (g.state === 'over') { g.acc = 0; break; }
     }
-    if (g.track) { g.cl = (g.cl || 0) + dt; if (g.cl > .25) { g.cl = 0; g.track.clean(g.dist); } }
   };
-  /* Trka uživo: korak po korak, uvek isti rezultat za iste komande */
+  /* Korak po korak, uvek isti rezultat za iste komande: tako server ponavlja i trku uživo i trku jednog igrača */
   g.stepTick = () => { g.tick++; if (!g.track || g.state === 'over' || g.state === 'idle') return; g.prevDist = g.dist; g.p.px = g.p.x; g.p.py = g.p.y; step(STEP); if (g.tick % 30 === 0) g.track.clean(g.dist); };
   g.pause = () => { if (g.state !== 'run') return false; g.state = 'pause'; N.emit('pause'); return true; };
   g.resume = () => { if (g.state === 'pause') { g.state = 'run'; g.acc = 0; N.emit('resume'); } };

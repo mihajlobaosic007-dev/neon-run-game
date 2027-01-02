@@ -62,7 +62,7 @@
     time: { name: 'Time Attack', tag: '75 sekundi', desc: 'Juri poene protiv sata. Sudar oduzima vreme.', color: '#ff5a3c', metric: 'score', unit: 'poena', coinMul: 1, xpMul: 1, rules: ['Sat dodaje 4 s', 'Sudar oduzima 5 s i ruši combo', 'Brži start od Classic moda'] },
     coin: { name: 'Coin Rush', tag: '60 sekundi', desc: 'Pokupi što više novčića pre isteka vremena.', color: '#ffd23e', metric: 'coins', unit: 'novčića', coinMul: .5, xpMul: .8, rules: ['Novčići su svuda', 'Sudar prosipa 10% novčića', 'U novčanik ide polovina'] },
     survival: { name: 'Survival', tag: 'Energija curi', desc: 'Energija stalno opada, sve brže. Hvataj ćelije.', color: '#4dff9a', metric: 'time', unit: 's', coinMul: 1.2, xpMul: 1.2, rules: ['Ćelija vraća 16% energije', 'Sudar oduzima 30%', 'Nema powerupa'] },
-    daily: { name: 'Dnevni izazov', tag: 'Ista staza za sve', desc: 'Nova staza i dva pravila svakog dana.', color: '#b06bff', metric: 'score', unit: 'poena', coinMul: 1.2, xpMul: 1.3, rules: ['Svi igrači dobijaju istu stazu', 'Pokušavaš koliko hoćeš puta', 'Važi najbolji rezultat dana'] },
+    daily: { name: 'Dnevni izazov', tag: 'Ista staza za sve', desc: 'Nova staza svakog dana. Jedan pokušaj za sve.', color: '#b06bff', metric: 'score', unit: 'poena', coinMul: 1.2, xpMul: 1.3, rules: ['Svi igrači dobijaju istu stazu', 'Imaš jedan pokušaj dnevno', 'Vidiš od koliko si igrača bolji'] },
     boss: { name: 'Boss Rush', tag: 'Boss za bosom', desc: 'Tri života, četiri bosa u krug, sve jači.', color: '#ff2f6d', metric: 'bosses', unit: 'bosova', coinMul: 1, xpMul: 1.4, rules: ['Imaš tri života', 'Pokupi jezgra da pucaš na bosa', 'Svaki krug bosovi su izdržljiviji'] }
   };
   N.MODS = {
@@ -77,7 +77,7 @@
   N.dailyConfig = day => {
     const r = new N.Rng(N.hashStr('neonrun-daily-' + day));
     const mods = r.shuffle(Object.keys(N.MODS)).slice(0, 2);
-    return { seed: Math.floor(r.next() * 4294967296), mods, world: r.int(0, N.WORLDS.length - 1) };
+    return { day, seed: Math.floor(r.next() * 4294967296), mods, world: r.int(0, N.WORLDS.length - 1) };
   };
 
   /* ───────── SKINOVI ─────────

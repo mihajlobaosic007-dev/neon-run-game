@@ -36,7 +36,7 @@
     const r = obj(raw), s = fresh();
     s.created = int(r.created, s.created);
     s.playerId = /^player_[a-z0-9]{4,20}$/.test(r.playerId) ? r.playerId : s.playerId;
-    s.name = N.cleanName(str(r.name, ''));
+    s.name = N.cleanName(str(r.name, '')); if (r.np === true) s.np = true; // ime čeka potvrdu servera
     s.coins = int(r.coins, 0); s.lifeCoins = Math.max(int(r.lifeCoins, 0), s.coins);
     s.level = int(r.level, 1, 1, 999); s.xp = int(r.xp, 0); s.best = int(r.best, 0);
     const skinOk = id => N.SKINS.some(k => k.id === id), trOk = id => N.TRAILS.some(k => k.id === id);

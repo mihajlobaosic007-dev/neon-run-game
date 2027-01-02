@@ -21,11 +21,11 @@
     const end = v => (v < 1.2 ? .35 + .65 * Math.min(1, v / 1.2) * Math.abs(sin(t * 8)) : 1);
     if (G.god > 0) FX.god(x, y, 0, t, end(G.god)); if (G.aegis > 0) FX.aegis(x, y, 0, t, end(G.aegis)); if (G.stun > 0) (G.stunK === 'ice' ? FX.ice : FX.shock)(x, y, 0, t, 1); if (G.slowT > 0) FX.slow(x, y, 0, t, end(G.slowT)); if (G.glitch > 0) FX.glitch(x, y, 0, t, Math.min(1, G.glitch)); if (G.rw) FX.rw(x, y, 0, t, 1);
   };
-  V.edge = (g, t) => { const a = (c, k) => { for (let i = 0; i < 3; i++) g[i] += c[i] * k; }; if (G.stunK === 'ice') a(ICE, .5); else if (G.stun > 0) a(BLU, .22 + .15 * Math.abs(sin(t * 30))); if (G.slowT > 0) a(GRN, .12); if (G.god > 0) a(GOLD, .1 * Math.min(1, G.god)); if (G.aegis > 0) a(AEG, .09 * Math.min(1, G.aegis)); if (G.rw) a(MINT, .25); if (G.inc.length) a([1, .15, .2], .18 + .14 * sin(t * 22)); };
+  V.edge = (g, t) => { const a = (c, k) => { for (let i = 0; i < 3; i++) g[i] += c[i] * k; }; if (G.stunK === 'ice') a(ICE, .5); else if (G.stun > 0) a(BLU, .22 + .15 * Math.abs(sin(t * 30))); if (G.slowT > 0) a(GRN, .12); if (G.god > 0) a(GOLD, .1 * Math.min(1, G.god)); if (G.aegis > 0) a(AEG, .09 * Math.min(1, G.aegis)); if (G.rw) a(MINT, .55); if (G.inc.length) a([1, .15, .2], .18 + .14 * sin(t * 22)); };
 
   /* ── Napad u letu ── mesto u svetu = traka + razmak grane, pa ide i sa jedne grane na drugu */
   const tmp = { x: 0, y: 0, z: 0 }, place = (s, px, py, dist, q) => { // s: broj igrača ili −1 za mene
-    const L = N.Live, me = s < 0 || !L.m || s === L.m.slot; let x, y, z, b; if (me) { x = px; y = py; z = 0; b = G.br; } else { const e = L.opp[s]; if (!e || !e.seen) return null; x = e.x; y = e.y; z = e.d - dist; b = e.br || 0; } const k = b ? G.track.spread(dist + z) : null; q.x = x + (k ? b * k[0] : 0); q.y = y + 1 + (k ? b * k[1] : 0); q.z = z; return q;
+    const L = N.Live, me = s < 0 || !L.m || s === L.m.slot; let x, y, z, b; if (me) { x = px; y = py; z = 0; b = G.br; } else { const e = L.opp[s]; if (!e || !e.seen) return null; x = e.x; y = e.y; z = e.d - dist; b = e.br || 0; } const gf = G.track.forkAt(dist); if (gf && gf.grand && G.br) { if (b !== G.br) return null; q.x = x; q.y = y + 1; q.z = z; return q; } const k = b ? G.track.spread(dist + z) : null; q.x = x + (k ? b * k[0] : 0); q.y = y + 1 + (k ? b * k[1] : 0); q.z = z; return q;
   };
   V.fire = (k, from, to) => { if (shots.length > 7) shots.shift(); shots.push({ k, from, to, t: 0, dur: N.PU.FLY[k] || .5, sx: 0, sy: 0, sz: 0, on: false }); };
   V.shots = (px, py, t, dt, dist, view) => {
@@ -49,9 +49,11 @@
     on('puUse', s => {
       const c = col(s), k = s.id; buzz(20); if (k === 'god') { burst(GOLD, 44, 0); ring(GOLD, 5); F.blink(GOLD, .7); F.punch = 1; A('puGod'); } else if (k === 'aegis') { burst(AEG, 30, 0); ring(AEG, 4.4); F.blink(AEG, .5); A('puAegis'); } else if (N.PU.DEF[k].aim) { burst(c, 22); ring(c, 3); F.blink(c, .35); A(k === 'bolt' ? 'puCharge' : k === 'ice' ? 'puIce' : k === 'glitch' ? 'puGlitch' : k === 'mine' ? 'puMine' : 'puSwap'); }
     });
-    on('puNo', (s, i, why) => { A('deny'); H.float(why === 'target' ? (s.id === 'mine' ? 'SADA NEMA GDE DA PADNE' : 'NEMA METE ISPRED') : s.id === 'rewind' ? 'JOŠ NEMA GDE DA SE VRATI' : 'SADA NE MOŽE', 'red', P().x, P().y + 2.6, 0); });
+    on('puNo', (s, i, why) => { A('deny'); H.float(why === 'target' ? (s.id === 'mine' ? 'SADA NEMA GDE DA PADNE' : 'NEMA METE ISPRED') : 'SADA NE MOŽE', 'red', P().x, P().y + 2.6, 0); });
     on('puTele', e => { F.burst(e.x0, e.y0 + 1, -Math.min(5, e.d * .2), CY, 26, 8, .26, 4, .6); F.ring(e.x0, e.y0 + 1, -2, CY, 4.4, .5); burst(CY, 34, 2); ring(CY, 4.6, .6); for (let i = 0; i < 8; i++) F.add(e.x, 1 + (i % 3) * .4, -i * .8, 0, 0, -4, .5, .3, CY, 4); F.blink(CY, .8); F.ab = .09; F.punch = 1.2; A('puTele'); });
-    on('puRewind', () => { F.blink(MINT, .5); F.ab = .06; ring(MINT, 4); A('puRewind'); }); on('puRewindEnd', () => { burst(MINT, 24, 4); ring(MINT, 3.4); });
+    on('rwGet', () => { burst(MINT, 40, 0); ring(MINT, 5); ring([.9, 1, .97], 2.6); F.blink(MINT, .6); F.punch = 1; A('puGod'); buzz([20, 40, 20]); H.banner('REWIND', 'Druga šansa je spremna', '#4dffc3', true); }); on('rwSpare', n => { ring(MINT, 3); burst(MINT, 16, 0); A('puGet'); H.float(`REWIND VEĆ ČEKA +${n}`, 'green', P().x, P().y + 2.6, 0); });
+    on('rwFire', () => { F.blink([.75, 1, .92], 1.5); F.ab = .13; F.quake(.9); F.punch = 1.5; for (let i = 0; i < 4; i++) F.ring(P().x, P().y + 1, .2 + i * .4, i % 2 ? CY : MINT, 9 - i * 1.6, .4 + i * .14); F.ring(P().x, 0, 0, MINT, 9, .7, 1); burst([MINT, CY, [1, 1, 1]], 60, 4, .3, .22); A('puRewind'); A('puGod'); buzz([40, 30, 40, 30, 120]); });
+    on('puRewind', () => { F.ab = .12; }); on('puRewindEnd', () => { burst(MINT, 40, 4); ring(MINT, 5); F.ring(P().x, 0, 0, MINT, 5, .6, 1); F.blink(MINT, .9); F.punch = 1; H.float('NASTAVLJAŠ!', 'green big', P().x, P().y + 2.7, 0); });
     on('puSwapped', e => { F.burst(e.x0, 1, 0, CY, 24, 9, .28, 4, .6); burst([CY, PUR], 34, 4); F.ring(P().x, 1, .3, PUR, 5, .6); F.ring(P().x, 1, .6, CY, 4, .5); F.blink([.75, .6, 1], 1.1); F.ab = .1; F.punch = 1.3; H.banner('ZAMENA MESTA', (e.d > 0 ? '+' : '−') + Math.abs(Math.round(e.d)) + ' m', '#a48bff'); A('puSwap'); buzz([20, 30, 40]); });
     on('puMine', m => { H.banner(m.red ? 'CRVENA MINA ISPRED' : 'ZELENA MINA ISPRED', 'Promeni traku ili preskoči', m.red ? N.PU.RED : N.PU.GREEN); A('puWarn'); buzz([20, 40, 20]); }); on('puInc', k => { A(k === 'bolt' ? 'puCharge' : 'puWarn'); buzz([15, 25, 15]); });
     on('puHit', k => {

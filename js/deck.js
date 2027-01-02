@@ -25,12 +25,13 @@
   const side = s => N.World.env[s < 0 ? 'left' : 'right'];
 
   /* Jedan komad staze: [a,b) sa istom maskom traka */
-  function piece(a, b, m, w, id, ar, br = 0, open = true) { // br: grana račvanja; open: grane su se razdvojile, pa se vidi i unutrašnja ivica
+  function piece(a, b, m, w, id, ar, br = 0, open = true, gap = 9) { // br: grana račvanja; open: grane su se razdvojile, pa se vidi i unutrašnja ivica
     const L = b - a, z = (a + b) / 2, runs = m === 7 ? RUN7 : RUNS[m]; const [sm, sc] = SLAB[w];
     for (const [i, j] of runs) {
       const x0 = i === 0 ? -3.15 : N.laneX(i) - 1, x1 = j === 2 ? 3.15 : N.laneX(j) + 1, c = (x0 + x1) / 2, W = x1 - x0;
       R.put(R.road, 'floor', c, 0, z, W, 1, L + .015, 0, DK, 0, w, x0, x1, 0);
-      o('lbox', c, -.41, z, W + .24, .6, L + .01, sc, sm, 0, id % 23, .6);
+      if (br && !open) { const e = -br * N.clamp(gap, 0, 3.15), q0 = br < 0 ? x0 : max(x0, e), q1 = br < 0 ? min(x1, e) : x1; if (q1 - q0 > .2) o('lbox', (q0 + q1) / 2, -.41, z, q1 - q0, .6, L + .01, sc, sm, 0, id % 23, .6); } // dok su grane spojene, svaka ima samo svoju polovinu ploče
+      else o('lbox', c, -.41, z, W + .24, .6, L + .01, sc, sm, 0, id % 23, .6);
       const cl = br ? N.Forks.COL[br < 0 ? 0 : 1] : null; if (!(ar && i === 0) && (open || br < 0 || i > 0)) CURB[w](-1, x0, z, L, id, cl || side(-1), i > 0); if (!(ar && j === 2) && (open || br > 0 || j < 2)) CURB[w](1, x1, z, L, id, cl || side(1), j < 2);
     }
     if (ar) for (const s of [-1, 1]) { const x0 = s < 0 ? -8.4 : 3.15, x1 = x0 + 5.25, c = (x0 + x1) / 2, e = side(s); R.put(R.road, 'floor', c, -.02, z, 5.25, 1, L + .015, 0, DK, 0, w, x0, x1, 1); o('lbox', c, -.46, z, 5.4, .62, L, sc, sm, 0, id % 23, .6); CURB[w](s, s * 8.4, z, L, id, e, false); if (id % 2 === 0) { o('rbox', s * 8.9, 1.5, z, .4, 3.4, .5, MT, 2); o('sphere', s * 8.9, 3.4, z, .5, .5, .5, e, 0, 1.6); l('quad', s * 8.9, 3.4, z, 2.6, 2.6, 1, e, .4, 1); } }
@@ -47,15 +48,15 @@
     let gi = 0, first = true; const prev = [7, 7, 7];
     for (let i = 0; i + 1 < bp.length; i++) {
       const a = bp[i], b = bp[i + 1]; if (b - a < .02) continue; const mid = (a + b) / 2;
-      while (gi + 1 < G.length && G[gi + 1].z <= mid) gi++; const w = G[gi].world; let f = null; for (const q of FK) if (mid >= q.zl && mid < q.z1) f = q; let open = true; if (f) { N.Forks.off(f, mid, sp); open = sp[0] > 3.7; }
+      while (gi + 1 < G.length && G[gi + 1].z <= mid) gi++; let w = G[gi].world, gapD = 9; const w0 = w; let f = null; for (const q of FK) if (mid >= q.zl && mid < q.z1) f = q; let open = true; if (f) { N.Forks.off(f, mid, sp); gapD = sp[0] + (f.grand ? tr.path.apart(mid) : 0); open = gapD > 3.7; }
       for (let br = f ? -1 : 0; br <= (f ? 1 : 0); br += 2) {
         let m = tr.maskAt(mid, br); if (!f) for (const q of Q) if (mid >= q.z && mid < q.z + q.len) m = 8; // 8 = pod crta sam izazov
-        const m7 = m & 7, pv = prev[br + 1]; R.off = br * 512; if (!first && m !== pv && m !== 8 && pv !== 8) lip(a - dist, pv, m7, w); if (f) prev[br + 1] = m; else prev[0] = prev[1] = prev[2] = m;
-        if (m7) piece(a - dist, b - dist, m7, w, Math.floor(mid / 8) + 4000, m === 7 && !f && inZone(Z, 'arena', mid), br, open);
+        const m7 = m & 7, pv = prev[br + 1]; w = f && f.grand ? N.Forks.route(f, br).map.w : w0; R.off = br * 512; if (!first && m !== pv && m !== 8 && pv !== 8) lip(a - dist, pv, m7, w); if (f) prev[br + 1] = m; else prev[0] = prev[1] = prev[2] = m;
+        if (m7) piece(a - dist, b - dist, m7, w, Math.floor(mid / 8) + 4000, m === 7 && !f && inZone(Z, 'arena', mid), br, open, gapD);
       }
       R.off = 0; if (f) prev[1] = 7; first = false;
     }
-    for (const f of FK) if (f.z1 > dist - 14 && f.zs < B) drawFork(f, dist, view, tr);
+    for (const f of FK) if (f.z1 > dist - 14 && f.zs < B) (f.grand ? drawGrand : drawFork)(f, dist, view, tr);
     for (const z of Z) { if (z.z1 < dist - 14 || z.z0 > B) continue; const f = ZONE[z.k]; if (f) f(z, dist, view, tr); }
     for (let g = 1; g < G.length; g++) { const z = G[g].z - dist; if (z < -40 || z > view) continue; (TRANS[G[g].tr] || TRANS.portal)(z, G[g], view); }
   };
@@ -129,6 +130,23 @@
     }
     /* ventilatori u procepu i izgled svake putanje */
     for (let z0 = g0; z0 < f.z1; z0 += 8) { const z = z0 + 4 - d; if (z < -12 || z > view + 4) continue; N.Forks.off(f, z0 + 4, sp); if (sp[0] < 5.6) continue; const id = Math.round(z0 / 8); if (id % 3 === 0 && det) fan(0, -2.6, z, 1.5, id % 2 ? col[1] : col[0]); for (const s of [-1, 1]) { R.off = s * 512; const q = N.Forks.route(f, s); if (q.hard) l('floor', 0, .035, z, 6, 1, 8, col[s < 0 ? 0 : 1], .05, 10); SKIN[q.skin](z, id, col[s < 0 ? 0 : 1], f.w); } R.off = 0; }
+  }
+  /* ── Veliko račvanje ── dve džinovske kapije, svaka sa svojim svetom, i kula koja seče stazu napola */
+  const wcol = m => { const w = N.WORLDS[m.w]; return [N.rgb(w.css), N.rgb(w.css2)]; };
+  function drawGrand(f, d, view, tr) {
+    const zs = f.zs - d, zl = f.zl - d, G = N.Game, mine = G.fork === f, pick = mine ? G.br || G.choice || f.def : 0, col = N.Forks.COL;
+    for (const s of [-1, 1]) { const c = col[s < 0 ? 0 : 1], on = pick === s ? 1.1 : pick ? .4 : .8; for (let z = zs + 1, i = 0; z < zl + 14; z += 3.2, i++) if (z > -5 && z < min(view, 90)) { R.off = z > zl ? s * 512 : 0; l('floor', z > zl ? 0 : s * (1.5 + i * .02), .07, z, 1.9, 1, 1.9, c, on * (.55 + 1.2 * max(0, sin(T * 10 - i * .9))), 3, s < 0 ? 71 : 70); } R.off = 0; if (zl > -3 && zs < view) l('floor', s * 2.95, .06, (max(zs, -8) + zl) / 2, .34, 1, max(.1, zl - max(zs, -8)), c, on * 1.4, 2); }
+    /* najava: tri široka luka koji se razdvajaju na dve boje */
+    for (let k = 0; k < 3; k++) { const z = zs + (zl - zs) * (.3 + k * .28); if (z < -10 || z > view) continue; for (const s of [-1, 1]) { const c = col[s < 0 ? 0 : 1], on = pick === s ? 2 : pick ? .7 : 1.3, x = 4.7 + k * .5; o('rbox', s * x, 3.2, z, .6, 8.4, .8, MT, 2, 0, 3); o('box', s * (x - .36), 3.2, z - .2, .08, 7.8, .3, c, 0, on); tm(R.op, 'box', s * (x / 2 + .1), 7.9 + k * .2, z, 0, 0, -s * .2, x + .3, .5, .7, MT, 2, 0); tm(R.op, 'box', s * (x / 2 + .1), 7.55 + k * .2, z - .3, 0, 0, -s * .2, x, .12, .3, c, 0, on); l('quad', s * 2.5, 6.2, z - .3, 1.9, 1.9, 1, c, on * .8, 3, s < 0 ? 71 : 70); } }
+    const zg = zl + f.e * .9; if (zg > -14 && zg < view + 10) {
+      /* kula u procepu */
+      const ap = tr.path.apart(f.zl + f.e * .9) + 5; if (ap > 4) { o('octa', 0, 4, zg + 8, 2.4, 18, 2.4, WH, 22, .7, 0, 0, T * .4); o('octa', 0, 4, zg + 8, 3.2, 9, 3.2, [.1, .1, .2], 8, 0, 3, 0, -T * .6); for (let i = 0; i < 3; i++) o('torus', 0, 1 + i * 3.4, zg + 8, 4.6 - i * .9, 4.6 - i * .9, 3, col[i % 2], 0, 1.6, 0, 0, T * (i % 2 ? 1 : -1)); for (const s of [-1, 1]) l('quad', s * .9, 5, zg + 7, 7, 20, 1, col[s < 0 ? 0 : 1], .4, 1); l('quad', 0, 26, zg + 8, 2.4, 44, 1, WH, .5, 8); }
+    }
+    for (const s of [-1, 1]) { const m = N.Forks.route(f, s).map, [c, c2] = wcol(m); R.off = s * 512;
+      for (const q of [.95, 2.2]) { const z = zl + f.e * q; if (z > -12 && z < view) GATE[m.gate](z, c, c2); }
+      if (m.w !== f.w) { const z = zl + f.e * 1.5; if (z < view) TRANS.portal(z, { map: m }); }
+      const zm = (f.zl + f.z1) / 2 - d; for (const q of [-.22, 0, .22]) { const z = zm + (f.z1 - f.zl) * q; if (z > -12 && z < view) GATE[m.gate](z, c2, c); }
+      for (let z = f.z1 - d - f.e * 2.2, i = 0; z < f.z1 - d - 4; z += 3.4, i++) if (z > -5 && z < min(view, 80)) l('floor', 0, .07, z, 1.8, 1, 1.8, col[s < 0 ? 0 : 1], .4 + .8 * max(0, sin(T * 9 - i * .9)), 3, s < 0 ? 70 : 71); R.off = 0; }
   }
   D.skins = SKIN;
 

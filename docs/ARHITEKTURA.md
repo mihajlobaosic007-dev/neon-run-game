@@ -33,6 +33,16 @@ Igra i server koriste **iste fajlove** iz `js/` (spisak je u `server/src/sim.js`
 - `M.PROTO` je 3: stara igra i nov server (i obrnuto) ne mogu zajedno, igrač dobija poruku da osveži stranicu.
 - Događaj `online` nosi samo broj: koliko različitih naloga ima otvorenu vezu. Šalje se kad se broj promeni, najviše jednom u sekundi.
 
+## Rang liste, izazov i imena (6.0)
+
+- **Trka za jednog**: igra beleži poteze po koraku (`N.packLog`), šalje `run:submit`, a `runs.js` ponovi trku istim kodom i upiše ono što je server izračunao. Klijentov broj poena se ne koristi.
+- **Liste**: `boards.js` piše `leaderboard/v2/{all, week/<n>, day/<n>, month/<GGGG-MM>, daily/<n>}` po vremenu servera (Europe/Belgrade). Igra sluša preko EventSource, a ako to ne radi, pita na 15 s.
+- **Dnevni izazov**: pokušaj se upisuje u `mp/daily/<dan>/a/<uid>` pre starta. Potezi stižu u delovima, pa se posle prekida nastavlja isti pokušaj (najviše 4 puta). Procenat se računa iz završenih pokušaja.
+- **Imena**: `mp/uname/<ključ>` se zauzima transakcijom i ne oslobađa se ni posle promene imena. Ključ: NFKC, mala slova, sređeni razmaci.
+- **Jednokratne izmene baze**: `migrate.js`, stanje u `mp/migrations/<id>`.
+- **Veliko račvanje**: `forks.js` i `track.js`; dve grane imaju svoj svet, prepreke i osu u prostoru. Bira se iz istog semena, pa je kod svih isto.
+- **Rewind**: nije u torbi; `g.charge` se troši u `N.PU.second` kad bi trka bila gotova.
+
 ## Fajlovi
 
 | Igra | Server |
@@ -56,7 +66,7 @@ Igra i server koriste **iste fajlove** iz `js/` (spisak je u `server/src/sim.js`
 | `mp/lb/<lista>/<period>/<uid>` | rang liste |
 | `mp/edges/<a~b>`, `mp/friendIdx/<uid>` | prijateljstva |
 
-Postojeći `leaderboard/` se ne dira: njega i dalje piše igra. **Rezultati igre za jednog nisu serverski provereni**, samo ih pravila baze ograničavaju.
+`leaderboard/free` i `leaderboard/paid` su stari rezultati i samo se čitaju. `leaderboard/v2` piše samo server. Rezultati upisani pre 6.0 nisu serverski provereni.
 
 ## Spajanje napretka
 
@@ -74,6 +84,7 @@ Otvori http://localhost:8080 u dva prozora (jedan privatni). Baza je lokalni faj
 - Dva prava pregledača: `node tests/mp.test.js race|again|room|coop|powers|auth|off`
 - Igra za jednog: `node tests/ui.test.js flow|crawl|net|modes|save|perf`, `tests/progress.test.js`, `tests/bot.test.js`
 - Novo u 5.0: `node tests/powers.test.js`, `node tests/update.test.js powers|forks|install|music|sw|online`, `node --test server/test/live-powers.test.js`
+- Novo u 6.0: `node tests/worlds.test.js`, `node tests/online.test.js liste|izazov|imena`, `node --test server/test/online.test.js`
 - Opterećenje: `node server/test/load.js 60 14` (parova, sekundi)
 
 ## Izmereno (laptop, robot-igrači na istom računaru)
@@ -92,5 +103,7 @@ Na hostingu nije mereno. Procena za pola jezgra je oko 40 mečeva (80 igrača), 
 - Napredak iz igre za jednog dolazi sa telefona. Server proverava granice, ali ne može da dokaže svaki novčić.
 - Dostignuće osvojeno na dva uređaja bez interneta može nagradu da donese dvaput.
 - Stare rang liste i rezultati se ne brišu sami.
+- U Classic trci igrač sam bira seme, a program koji igra umesto čoveka šalje ispravne poteze. Zato prvo mesto pre isplate treba pogledati.
+- Identitet je vezan za pregledač dok igrač ne doda e-poštu, pa neko može da otvori nov pregledač i dobije nov pokušaj izazova kao drugi igrač.
 - „Obriši napredak“ briše podatke sa telefona, ne i nalog na serveru.
 - Različiti pregledači mogu neznatno drugačije da računaju; to ispravlja usklađivanje, ali Safari nije isproban.

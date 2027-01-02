@@ -7,6 +7,7 @@
   const F = N.Forks = {
     APPROACH: 2.5,   // s čiste staze za odluku
     LEN: 5.5,        // s trajanja deonice pre spajanja
+    LONG: 11.5,      // s trajanja svake strane velikog račvanja
     RATE: [.95, 1.09], // brzina kretanja: lakša putanja je duža i mirnija, teža je kraća i brža
     AMT: 7.2,        // m od ose do sredine svake grane
     H: 2.6,          // m visinske razlike od ose

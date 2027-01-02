@@ -165,7 +165,7 @@
   ];
 
   /* ── Keš segmenata ── */
-  const cache = []; // {i,w,v,lo,hi,op:[[mesh,f,n]],ad:[...], used}
+  const min = Math.min, spans = []; const cache = []; // {i,w,v,lo,hi,op:[[mesh,f,n]],ad:[...], used}
   let stamp = 0;
   function chunk(i, w, v, l, h) {
     for (const c of cache) if (c.i === i && c.w === w && c.v === v && c.lo === l && c.hi === h) return c;
@@ -173,7 +173,7 @@
     r = new N.Rng(N.hashStr(w + ':' + v + ':' + i)); lo = l; hi = h; BUILD[w][v](i);
     const grab = s => Object.keys(s).filter(k => s[k].n).map(k => [k, s[k].f.slice(0, s[k].n * R.FL), s[k].n]);
     const c = { i, w, v, lo: l, hi: h, op: grab(rec.op), ad: grab(rec.ad), used: 0 }; cache.push(c);
-    if (cache.length > 22) { cache.sort((a2, b2) => b2.used - a2.used); cache.length = 14; if (!cache.includes(c)) cache.push(c); }
+    if (cache.length > 34) { cache.sort((a2, b2) => b2.used - a2.used); cache.length = 24; if (!cache.includes(c)) cache.push(c); }
     return c;
   }
   Wo.flush = () => { cache.length = 0; };
@@ -181,15 +181,19 @@
   /* Iscrtaj okolinu: gates = [{z, world, map}] po apsolutnoj putanji. U tunelu se okolina ne crta. */
   Wo.draw = (dist, tr, t, view) => {
     stamp++; det = R.q.det; const gates = tr.gates, i0 = Math.floor((dist - 16) / LEN), i1 = Math.floor((dist + view) / LEN);
+    /* delovi puta i njihov svet; veliko račvanje ima dva dela na istom mestu, za svaku stranu po jedan */
+    const S = spans; S.length = 0; for (let g = 0; g < gates.length; g++) { let a0 = gates[g].z; const a1 = g + 1 < gates.length ? gates[g + 1].z : 1e9, w = gates[g].world, v = gates[g].map ? gates[g].map.arch : 0; for (const f of tr.forks) if (f.grand && f.zl >= a0 && f.zl < a1) { S.push({ a0, a1: f.zl, w, v, s: 0 }); for (const s of [-1, 1]) { const m = N.Forks.route(f, s).map; S.push({ a0: f.zl, a1: f.z1, w: m.w, v: m.arch, s }); } a0 = f.z1; } if (a1 > a0) S.push({ a0, a1, w, v, s: 0 }); }
+    const mine = N.Game.br || 0;
     for (let i = i0; i <= i1; i++) {
       const zs = i * LEN; let hid = false; for (const q of tr.zones) if (q.k === 'tunnel' && q.z0 <= zs + 4 && q.z1 >= zs + LEN - 4) hid = true; if (hid) continue;
-      for (let g = 0; g < gates.length; g++) {
-        const a0 = gates[g].z, a1 = g + 1 < gates.length ? gates[g + 1].z : 1e9; if (a1 <= zs || a0 >= zs + LEN) continue;
-        const c = chunk(i, gates[g].world, gates[g].map ? gates[g].map.arch : 0, a0 > zs ? a0 - zs : -1, a1 < zs + LEN ? a1 - zs : LEN + 1); c.used = stamp; const k = tr.path ? tr.path.curv(zs + LEN / 2) : 0;
+      for (const q of S) {
+        const a0 = q.a0, a1 = q.a1, s = q.s; if (a1 <= zs || a0 >= zs + LEN) continue; const ap = s ? tr.path.apart(N.clamp(zs + LEN / 2, a0 + 4, a1 - 8)) : 0; if (s && mine && s !== mine && (ap > 42 || !det)) continue; // druga strana je već daleko iza krivine
+        const c = chunk(i, q.w, q.v, a0 > zs ? a0 - zs : -1, a1 < zs + LEN ? a1 - zs : LEN + 1); c.used = stamp; const k = tr.path ? tr.path.curv(zs + LEN / 2, s) : 0;
+        if (s) { const near = Math.min(tr.path.apart(max(zs, a0 + 2)), tr.path.apart(min(zs + LEN, a1 - 6))), room = near + 3; for (const q2 of c.op) R.copyBr(R.sop, q2[0], q2[1], q2[2], zs - dist, k, s, room); for (const q2 of c.ad) R.copyBr(R.sad, q2[0], q2[1], q2[2], zs - dist, k, s, room); continue; }
         for (const q of c.op) R.copy(R.sop, q[0], q[1], q[2], zs - dist, k); for (const q of c.ad) R.copy(R.sad, q[0], q[1], q[2], zs - dist, k);
       }
     }
-    for (let g = 0; g < gates.length; g++) { const z0 = gates[g].z - dist, z1 = g + 1 < gates.length ? gates[g + 1].z - dist : view; if (z0 > view || z1 < -12) continue; DYN[gates[g].world](dist, t, max(z0, -12), Math.min(z1, view), gates[g].map ? gates[g].map.arch : 0); }
+    for (const q of S) { let z0 = q.a0 - dist, z1 = q.a1 - dist; if (q.s) { if (mine ? q.s !== mine : q.s > 0) continue; z0 += 62; z1 -= 62; } if (z0 > view || z1 < -12 || z1 <= z0) continue; R.off = q.s * 512; DYN[q.w](dist, t, max(z0, -12), Math.min(z1, view), q.v); } R.off = 0;
   };
 
   /* ── Paleta: glatko pretapanje između svetova ── */

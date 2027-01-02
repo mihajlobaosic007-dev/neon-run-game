@@ -8,7 +8,8 @@ const cfg = require('./config')(), log = require('./log')(cfg.quiet), { MemorySt
     admin.initializeApp(Object.assign({ databaseURL: cfg.dbUrl || undefined }, cred ? { credential: cred } : { projectId: cfg.projectId })); if (cfg.dbUrl && cred) store = new FirebaseStore(admin.database());
   }
   if (!store) { store = new MemoryStore(cfg.dataFile); log.warn('memory-store', { note: 'Podaci NISU u Firebase-u (razvoj)' }); }
-  const app = await require('./app')({ cfg, store, verify: require('./auth')(cfg, admin), log, serve: cfg.prod ? null : require('./static')(cfg) });
+  try { await require('./migrate')(store, log); } catch (e) { log.error('migration', { m: e.message }); if (cfg.prod) throw e; } // bez popisa imena server ne sme da deli nova
+  const app = await require('./app')({ cfg, store, verify: require('./auth')(cfg, admin), log, serve: cfg.prod ? null : require('./static')(cfg, store instanceof MemoryStore ? require('./devdb')(store) : null) });
   let off = false; const stop = sig => { if (off) return; off = true; log.info('stop', { sig }); app.stop().then(() => process.exit(0)); setTimeout(() => process.exit(0), 5000); }; process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
   process.on('unhandledRejection', e => log.error('unhandled', { m: e && e.message }));
 })().catch(e => { log.error('boot', { m: e.message }); process.exit(1); });

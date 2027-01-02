@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/mp.css">
 <link rel="stylesheet" href="css/powers.css">
+<link rel="stylesheet" href="css/online.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -29,6 +30,7 @@
     <div id="h-score" class="num">0</div>
     <div class="h-row"><span class="h-coin"><i data-i="coin"></i><b id="h-coins" class="num">0</b></span><span id="h-dist" class="num">0 m</span></div>
     <div id="h-combo" class="off"><b class="num">×1</b><span><i></i></span></div>
+    <div id="h-rew" hidden role="status"><i data-i="rewind"></i><b>REWIND READY</b></div>
   </div>
   <div class="h-mid">
     <div id="h-mode" hidden></div>
@@ -42,6 +44,7 @@
   </div>
   <div id="h-ch" hidden><b></b><span></span><div class="pips"></div></div>
   <div id="h-rear" hidden><em>IZA TEBE</em></div>
+  <div id="h-rwfx" hidden aria-hidden="true"><i data-i="rewind"></i><b>REWIND</b></div>
   <div id="h-banner"></div>
   <div id="h-hint"></div>
   <div id="h-float"></div>
@@ -88,12 +91,15 @@
 <script src="js/live.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/leaderboard.js"></script>
+<script src="js/names.js"></script>
+<script src="js/daily.js"></script>
 <script src="js/input.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/power-hud.js"></script>
 <script src="js/minimap.js"></script>
 <script src="js/mp-hud.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/online-ui.js"></script>
 <script src="js/mp-ui.js"></script>
 <script src="js/install.js"></script>
 <script src="js/main.js"></script>

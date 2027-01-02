@@ -8,23 +8,19 @@ Besplatna 3D trka za telefon i računar. Igra za jednog nema instalaciju: sve su
 - **Na internetu:** otpremi ceo folder (osim `tests`, `server/node_modules`, `server/data` i `legacy`) na bilo koji hosting za obične sajtove. Koristi adresu sa `https://`; tada igra može da se doda na početni ekran i radi bez interneta.
 - Ako je stara verzija već na nekoj adresi, stavi novu na **istu adresu**. Napredak igrača vezan je za adresu i prenosi se sam.
 
-## Rang lista: šta treba da uradiš u Firebase konzoli
+## Rang liste (od 6.0)
 
-Lista radi i bez ovoga, ali **dok ne uradiš ove korake, bilo ko može da menja ili briše rezultate u bazi**.
+Igra više ne piše u bazu. Posle trke šalje serveru zapis svojih poteza, server tu trku ponovi i tek onda upiše rezultat. Liste se kod svih osvežavaju same. Ako server spava ili nema interneta, trka čeka na telefonu i šalje se kasnije.
 
-1. Otvori Firebase konzolu i svoj projekat `neon-run-f3c89`.
-2. **Authentication → Sign-in method → Anonymous → Enable.** Igrači se ne registruju; svako u pozadini dobija svoj identitet.
-3. **Project settings → General → Web API Key.** Kopiraj ga u `js/config.js` između navodnika kod `firebaseApiKey`. Taj ključ nije tajna, sme da bude u igri.
-4. Otpremi izmenjenu igru i proveri da rezultat stiže na listu.
-5. **Realtime Database → Rules.** Sačuvaj stara pravila negde sa strane, pa nalepi sadržaj fajla `firebase.rules.json` i klikni Publish.
+**Dok ne objaviš pravila baze, neko vešt i dalje može direktno da menja bazu.** Koraci: [docs/POSTAVLJANJE.md](docs/POSTAVLJANJE.md), deo 6. Uradi to pre nego što isplatiš prvu nagradu.
 
-Redosled je važan: ako pravila objaviš pre koraka 2–4, novi rezultati se odbijaju dok ih ne završiš. Ništa se ne gubi, igra ih čuva i šalje kasnije.
+## Mesečna nagrada
 
-Šta pravila rade: svako menja samo svoj red, rezultat može samo da raste, mora da bude moguć za dužinu trke, a stari rezultati se samo čitaju. Šta ne mogu: vešt varalica i dalje može da pošalje izmišljen, ali moguć rezultat. Za to bi bio potreban server koji ponavlja celu trku.
+Iznos i valuta su u `js/config.js`, kod `monthlyPrize`. Mesec se menja u ponoć po Beogradu, a stari meseci ostaju u arhivi. Igra ne isplaćuje ništa sama: pobednika proveravaš i plaćaš ti.
 
 ## Igra uživo
 
-Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Isključeno je dok ga ne postaviš. **Prati [docs/POSTAVLJANJE.md](docs/POSTAVLJANJE.md)**; ono uključuje i korake za rang listu iznad. Kako sve radi: [docs/ARHITEKTURA.md](docs/ARHITEKTURA.md).
+Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Isključeno je dok ga ne postaviš. **Prati [docs/POSTAVLJANJE.md](docs/POSTAVLJANJE.md)**; ono uključuje i zaključavanje baze. Kako sve radi: [docs/ARHITEKTURA.md](docs/ARHITEKTURA.md).
 
 ## Gde je šta
 
@@ -44,10 +40,13 @@ Trka 1 na 1, Brzi meč, Arena, Zajedno i privatne sobe traže poseban server. Is
 | `js/install.js` | dugme „Dodaj na početni ekran“ i broj igrača uživo |
 | `js/audio.js` | muzika i efekti (prave se uživo, nema zvučnih fajlova) |
 | `js/ui.js`, `js/hud.js`, `css/style.css` | ekrani i izgled |
-| `js/leaderboard.js` | rang lista |
+| `js/leaderboard.js` | rang liste uživo i red trka za slanje |
+| `js/daily.js` | dnevni izazov: jedan pokušaj, nastavak posle prekida |
+| `js/names.js` | jedinstvena imena |
+| `js/online-ui.js`, `css/online.css` | mesečna lista, ekran izazova, rezultati |
 | `legacy/index-original.html` | tvoja stara verzija, netaknuta |
 | `legacy/neon-run-2.0/` | verzija 2.0, pre velike prerade svetova |
 
 ## Testovi (za programera)
 
-`node tests/progress.test.js`, `node tests/powers.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js`, `node tests/update.test.js` (treba Chrome i puppeteer-core). Slike za pregled izgleda: `tests/shots.js` (mape i izazovi), `tests/moments.js` (prelazi, cilj, padovi), `tests/skins.js`, `tests/screens.js`. Brzina i memorija: `tests/perf.js`. Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.
+`node tests/progress.test.js`, `node tests/powers.test.js`, `node tests/bot.test.js`, `node tests/ui.test.js`, `node tests/update.test.js`, `node tests/worlds.test.js`, `node tests/online.test.js` (treba Chrome i puppeteer-core). Slike za pregled izgleda: `tests/shots.js` (mape i izazovi), `tests/moments.js` (prelazi, cilj, padovi), `tests/skins.js`, `tests/screens.js`. Brzina i memorija: `tests/perf.js`. Testovi u pregledaču presreću Firebase i ne diraju pravu bazu.

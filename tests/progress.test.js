@@ -15,11 +15,11 @@ t('rotacija mapa: bez ponavljanja, svaki put drugi svet, sve mape dolaze na red'
 t('izazovi: greška vraća na kontrolnu tačku, drugi pokušaj uspeva, treća greška u Classic modu je kraj', () => {
   const N = load(F), bots = require('./botplan'), mk = bots.default || bots; N.Save.load(); const G = N.Game; let fails = 0;
   for (const id of Object.keys(N.Challenge.DEF)) for (const mode of ['course', 'classic']) {
-    const m = N.mapById('city1'), old = m.ch; m.ch = [id]; const bot = mk(N); let died = false, rs = 0, win = 0; N.on('respawn', () => { rs++; }); N.on('chWin', () => { win++; }); G.start(mode, { map: 'city1', seed: 21 }); bot.reset(); let k = 0; while (!(G.ch && G.dist > G.ch.cp) && G.state === 'run' && k++ < 9000) { G.grace = 0; bot.step(); G.update(1 / 60); } assert.equal(G.ch && G.ch.id, id); const c = G.ch;
+    const m = N.mapById('city1'), old = N.MAPS.map(q => q.ch); N.MAPS.forEach(q => { q.ch = [id]; }); const bot = mk(N); let died = false, rs = 0, win = 0; N.on('respawn', () => { rs++; }); N.on('chWin', () => { win++; }); G.start(mode, { map: 'city1', seed: 21 }); bot.reset(); let k = 0; while (!(G.ch && G.dist > G.ch.cp) && G.state === 'run' && k++ < 9000) { G.grace = 0; bot.step(); G.update(1 / 60); } assert.equal(G.ch && G.ch.id, id); const c = G.ch;
     G.pow.shield = 0; const lim = mode === 'course' ? 1 : 3; k = 0; while (c.tries < lim && G.state === 'run' && k++ < 9000) { G.pow.shield = 0; const nx = c.rows.find(q => !q.passed && q.z + q.len > G.dist), wl = nx ? nx.k.findIndex(z => z !== '.') : -1; if (!G.rew && k % 4 === 0 && wl >= 0 && G.p.lane !== wl) G.move(Math.sign(wl - G.p.lane)); /* namerno staje na pogrešno polje */ G.update(1 / 60); } assert.equal(c.tries, lim, id + ' ne može da se padne'); fails++;
     if (mode === 'classic') { k = 0; while (G.state !== 'over' && k++ < 900) G.update(1 / 60); assert.equal(G.state, 'over', id); assert(/^ch_/.test(G.run.cause), G.run.cause); }
     else { k = 0; while (G.rew && k++ < 300) G.update(1 / 60); assert(rs >= 1 && Math.abs(G.dist - c.cp) < 3 && G.p.y === 0 && G.p.lane === 1, id + ' povratak'); bot.reset(); k = 0; while (c.state !== 'done' && G.state === 'run' && k++ < 4000) { bot.step(); G.update(1 / 60); } assert.equal(c.state, 'done', id + ' drugi pokušaj, padova ' + c.tries + ' ' + G.run.cause); assert(win >= 1); }
-    m.ch = old; if (G.state !== 'over') { G.reset(); } }
+    N.MAPS.forEach((q, i) => { q.ch = old[i]; }); if (G.state !== 'over') { G.reset(); } }
   console.log('     namerno palih izazova:', fails);
 });
 t('migracija starog neonSave', () => {

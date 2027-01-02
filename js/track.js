@@ -34,21 +34,21 @@
   N.Pool = Pool;
 
   const PROFILE = {
-    classic: { v: z => 13 + 17 * (1 - Math.exp(-z / 3000)), d: z => 1 - Math.exp(-z / 2600) },
-    time: { v: z => 17 + 12 * (1 - Math.exp(-z / 1400)), d: z => .22 + .6 * (1 - Math.exp(-z / 1300)) },
-    coin: { v: z => 17 + 6 * (1 - Math.exp(-z / 900)), d: z => .12 + .25 * (1 - Math.exp(-z / 900)) },
-    survival: { v: z => 15 + 17 * (1 - Math.exp(-z / 1900)), d: z => .18 + .8 * (1 - Math.exp(-z / 1800)) },
-    boss: { v: z => 15 + 12 * (1 - Math.exp(-z / 4200)), d: z => .22 + .6 * (1 - Math.exp(-z / 4200)) }
+    classic: { v: z => 13 + 17 * (1 - N.exp(-z / 3000)), d: z => 1 - N.exp(-z / 2600) },
+    time: { v: z => 17 + 12 * (1 - N.exp(-z / 1400)), d: z => .22 + .6 * (1 - N.exp(-z / 1300)) },
+    coin: { v: z => 17 + 6 * (1 - N.exp(-z / 900)), d: z => .12 + .25 * (1 - N.exp(-z / 900)) },
+    survival: { v: z => 15 + 17 * (1 - N.exp(-z / 1900)), d: z => .18 + .8 * (1 - N.exp(-z / 1800)) },
+    boss: { v: z => 15 + 12 * (1 - N.exp(-z / 4200)), d: z => .22 + .6 * (1 - N.exp(-z / 4200)) }
   };
   PROFILE.daily = PROFILE.course = PROFILE.race = PROFILE.classic;
-  PROFILE.arena = { v: z => 16 + 14 * (1 - Math.exp(-z / 1500)), d: z => .16 + .75 * (1 - Math.exp(-z / 1500)) };
-  PROFILE.coop = { v: z => 14.5 + 14 * (1 - Math.exp(-z / 2400)), d: z => .1 + .75 * (1 - Math.exp(-z / 2400)) };
+  PROFILE.arena = { v: z => 16 + 14 * (1 - N.exp(-z / 1500)), d: z => .16 + .75 * (1 - N.exp(-z / 1500)) };
+  PROFILE.coop = { v: z => 14.5 + 14 * (1 - N.exp(-z / 2400)), d: z => .1 + .75 * (1 - N.exp(-z / 2400)) };
 
   N.Track = class {
     constructor(o) { // {seed, mode, map, recent, mods, level, tutorial}
       this.rng = new N.Rng(o.seed); this.mode = o.mode; this.mods = o.mods || [];
       this.recent = (o.recent || []).slice(); this.map = N.mapById(o.map) || N.MapRotation.pick(this.rng, this.recent, 0, o.world); this.world = this.map.w; N.MapRotation.note(this.recent, this.map.id);
-      this.path = new N.Path(); this.holes = []; this.zones = []; this.forks = []; this.br = 0; this.lastCh = (o.recentCh || []).slice(); this.mv = MOVE; this.grav = 1; this.mir = 1; this.round = 0;
+      this.path = new N.Path(); this.holes = []; this.zones = []; this.forks = []; this.br = 0; this.rngW = new N.Rng(N.hashStr('svet' + o.seed)); this.bag = this.worlds(); this.lastCh = (o.recentCh || []).slice(); this.mv = MOVE; this.grav = 1; this.mir = 1; this.round = 0;
       this.prof = PROFILE[o.mode];
       // iskusniji igrači preskaču najsporiji deo zagrevanja; izazov je isti za sve
       this.offset = o.mode === 'classic' ? Math.min(o.level || 1, 25) * 14 : o.mode === 'daily' ? 200 : o.mode === 'course' || o.mode === 'race' ? 500 + (this.map.diff - 1) * 900 : 0;
@@ -61,7 +61,7 @@
     }
     has(m) { return this.mods.includes(m); }
     speedAt(z) { return this.prof.v(z + this.offset) * this.mul * (this.has('turbo') ? 1.12 : 1); }
-    diffAt(z) { return N.clamp(this.prof.d(z + this.offset) * (.9 + .12 * Math.sin(z * .021)) + (this.boost || 0), 0, 1); }
+    diffAt(z) { return N.clamp(this.prof.d(z + this.offset) * (.9 + .12 * N.sin(z * .021)) + (this.boost || 0), 0, 1); }
 
     /* ── Planovi režima (redosled segmenata) ── */
     pickEvent() { const e = this.rng.pick(Object.keys(N.EVENTS).filter(k => k !== this.lastEvent)); this.lastEvent = e; return e; }
@@ -77,23 +77,36 @@
       }
     }
     pickCh(m) { const bad = this.lastCh.slice(-6), l = m.ch.filter(c => !bad.includes(c)), c = this.rng.pick(l.length ? l : m.ch.filter(q => q !== bad[bad.length - 1])); this.lastCh.push(c); if (this.lastCh.length > 10) this.lastCh.shift(); return c; }
-    next(world) { this.round++; const m = N.MapRotation.pick(this.rng, this.recent, this.round, world); N.MapRotation.note(this.recent, m.id); return { k: 'gate', world: m.w, map: m.id }; }
+    /* Svetovi se smenjuju kao karte iz špila: nijedan se ne ponavlja dok se ne obiđu svi, i nikad dva puta zaredom isti */
+    worlds() { const L = this.rngW.shuffle(N.WORLDS.map((_, i) => i).filter(i => i !== this.world)); return L; }
+    nextWorld() { if (!this.bag.length) { const L = this.rngW.shuffle(N.WORLDS.map((_, i) => i)); if (L[0] === this.world) { L[0] = L[3]; L[3] = this.world; } this.bag = L; } return this.bag.shift(); }
+    next(world) { this.round++; if (world === undefined) world = this.nextWorld(); const m = N.MapRotation.pick(this.rng, this.recent, this.round, world); N.MapRotation.note(this.recent, m.id); return { k: 'gate', world: m.w, map: m.id }; }
     *plan_classic() {
       if (this.tutorial) yield { k: 'tutorial' };
-      for (let n = 0; ; n++) {
-        yield* this.stage({ ch: 2, ev: true }); if (n) yield { k: 'over', sec: 7 + Math.min(n, 5) };
-        if (n % 2 === 0) { yield { k: 'rest', sec: 2.2 }; yield { k: 'boss', boss: N.WORLDS[this.world].boss, round: n >> 1 }; } // boss čuva izlaz iz svake druge mape
-        yield this.next();
+      for (let n = 0, b = 0; ; n++) { // kratke etape: novi svet otprilike na svakih pola minuta
+        yield* this.brisk(n); if (n % 8 === 7) yield { k: 'over', sec: 9 };
+        if (n % 5 === 2) { yield { k: 'rest', sec: 2 }; yield { k: 'boss', boss: N.WORLDS[this.world].boss, round: b++, sec: 23 }; yield this.next(); } // boss čuva izlaz iz svake pete mape
+        else yield n % 5 === 1 ? this.grandNext() : this.next();
       }
     }
-    *plan_time() { while (true) { yield* this.stage({ short: 3, ch: this.round % 2, ev: false }); yield { k: 'event', ev: this.rng.pick(['double', 'extreme', 'laser']) }; yield this.next(); } }
+    /* Etapa za Classic i Dnevni izazov: deonica iz mape, pa redom račvanje, izazov ili događaj */
+    *brisk(n) {
+      const m = this.map, r = this.rng; this.mir = r.chance(.5) ? 1 : -1; const S = m.seq.filter(q => q.t === 'S' && q.f !== 'fork' && (q.fa[0] || 0) <= 4), F = m.seq.filter(q => q.t === 'S' && q.f === 'fork'), i = r.int(0, S.length - 1), sec = q => ({ k: 'sec', q, mir: this.mir });
+      yield sec(S[i]); const t = n % 3; if (t === 0) yield sec(r.pick(F)); else if (t === 1) yield { k: 'ch', id: this.pickCh(m), lvl: N.clamp(m.diff - 1 + Math.floor((this.round + 1) / 3), 1, 3) }; else yield { k: 'event', ev: this.pickEvent(), part: .7 };
+    }
+    /* Veliko račvanje: levo se ide dublje u isti svet (druga mapa), desno odmah u sledeći; obe strane izlaze na istu kapiju */
+    grandNext() {
+      const pick = w => { const m = N.MapRotation.pick(this.rng, this.recent, this.round, w); N.MapRotation.note(this.recent, m.id); return m.id; }, left = pick(this.world), g = this.next(), right = pick(g.world); return { k: 'grand', left, right, world: g.world, map: g.map };
+    }
+    leave() { return this.round % 3 === 2 ? this.grandNext() : this.next(); } // izlaz iz mape u ostalim režimima
+    *plan_time() { while (true) { yield* this.stage({ short: 3, ch: this.round % 2, ev: false }); yield { k: 'event', ev: this.rng.pick(['double', 'extreme', 'laser']) }; yield this.leave(); } }
     *plan_coin() { while (true) { yield { k: 'coins', sec: 6 }; yield* this.stage({ short: 2, ch: 0, coins: true }); yield this.next(); } }
-    *plan_survival() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'over', sec: 8 }; yield this.next(); } }
+    *plan_survival() { while (true) { yield* this.stage({ short: 3, ch: 1 }); yield { k: 'over', sec: 8 }; yield this.leave(); } }
     *plan_boss() { const o = [['sentinel', 0], ['titan', 6], ['firewall', 5], ['guardian', 7]]; let n = 0; while (true) { const [b, w] = o[n % 4]; if (n) yield this.next(w); yield* this.stage({ short: n ? 2 : 1, ch: 0 }); yield { k: 'rest', sec: 1.6 }; yield { k: 'boss', boss: b, round: n }; n++; } }
     *plan_race() { yield* this.plan_course(); }
     // bez bosova: pobeda nad bosom skraćuje stazu, a ovde svi moraju da imaju istu
-    *plan_arena() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'over', sec: 7 }; yield this.next(); } }
-    *plan_coop() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'coins', sec: 5 }; yield this.next(); } }
+    *plan_arena() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'over', sec: 7 }; yield this.leave(); } }
+    *plan_coop() { while (true) { yield* this.stage({ short: 4, ch: 1 }); yield { k: 'coins', sec: 5 }; yield this.leave(); } }
     *plan_course() { yield* this.stage({ ch: 3 }); yield { k: 'finish' }; while (true) yield { k: 'rest', sec: 3 }; }
 
     gen(until) { while (this.z < until) this.genSeg(this.queue.shift() || this.plan.next().value); }
@@ -150,9 +163,9 @@
         const ids = Object.keys(N.POWERS).filter(k => !(coin && ['double', 'multi'].includes(k)));
         this.item(r.weighted(ids, k => N.POWERS[k].w), x, 1, mid); return;
       }
-      if (r.chance(coin ? .95 : this.br ? (this.rich ? .95 : .3) : .56)) {
+      if (r.chance(coin ? .95 : this.br && !this.big ? (this.rich ? .95 : .3) : .56)) {
         const step = 1.7;
-        if (kind === 'L') { const span = this.speedAt(z) * .5; for (let i = -2; i <= 2; i++) this.coin(x, .9 + 1.45 * (1 - (i / 2.4) ** 2), z + len / 2 + i * span / 4.6); }
+        if (kind === 'L') { const span = this.speedAt(z) * .5; for (let i = -2; i <= 2; i++) this.coin(x, .9 + 1.45 * (1 - i / 2.4 * (i / 2.4)), z + len / 2 + i * span / 4.6); }
         else if (kind === 'H') { for (let i = -2; i <= 2; i++) this.coin(x, .5, z + len / 2 + i * 1.3); }
         else { const n = r.int(3, 5); for (let i = 0; i < n; i++) { const q = z - .4 - i * step; if (q > z0 + room * .3) this.coin(x, .9, q); } }
       } else if (r.chance(this.rich ? .6 : .05)) this.item('gem', x, 1, mid);
@@ -213,9 +226,9 @@
       while (this.z < end) {
         const z = this.z, kind = r.int(0, 3), L = 20;
         for (let q = 0; q < L; q += 1.5) {
-          if (kind === 0) this.coin(Math.sin(q / L * 6.283) * LW, .9, z + q);
+          if (kind === 0) this.coin(N.sin(q / L * 6.283) * LW, .9, z + q);
           else if (kind === 1) { this.coin(-LW, .9, z + q); this.coin(LW, .9, z + q); }
-          else if (kind === 2) this.coin(N.laneX(Math.floor(q / L * 3) % 3), .9 + Math.abs(Math.sin(q * .45)) * 1.3, z + q);
+          else if (kind === 2) this.coin(N.laneX(Math.floor(q / L * 3) % 3), .9 + Math.abs(N.sin(q * .45)) * 1.3, z + q);
           else if (q % 3 < 1.5) for (let l = 0; l < 3; l++) this.coin(N.laneX(l), .9, z + q);
         }
         if (r.chance(.4)) this.item('gem', N.laneX(r.int(0, 2)), 1, z + L + 1.5);
@@ -269,6 +282,24 @@
       this.br = 0; this.rich = 0; this.mul = 1; this.boost = boost; const v = this.speedAt(z1); this.z = z1 + v * 1.1; this.t = Math.max(out[0].t, out[1].t) + 1.1; this.ready = [this.t, this.t, this.t]; this.lane = 1; this.laneReady = this.t; f.z1 = this.z;
       const mine = this.rows.splice(from).sort((a, b) => a.z - b.z); for (const q of mine) this.rows.push(q); this.forks.push(f);
     }
+    /* Veliko račvanje: dve duge, potpuno odvojene putanje (oko 13 s), svaka u svojoj mapi i sa preprekama tog sveta.
+       Ista brzina, isti broj nagrada i ista težina na obe strane; trajanje je isto jer dele meru puta z. */
+    grand(d) {
+      const F = N.Forks, r = this.rng, v0 = this.speedAt(this.z), mL = N.mapById(d.left), mR = N.mapById(d.right), w0 = this.world, route = m => ({ skin: '', name: m.name, hard: 0, up: 0, map: m, f: [] });
+      const f = { zs: this.z, zl: 0, z1: 0, e: 0, amt: F.AMT, h: 0, L: route(mL), R: route(mR), def: r.chance(.5) ? 1 : -1, w: w0, map: this.map, id: this.forks.length ? this.forks[this.forks.length - 1].id + 1 : 1, grand: true, to: N.mapById(d.map) };
+      this.line(-LW, 4, this.z + v0 * 1.2); this.line(LW, 4, this.z + v0 * 1.2); this.rest(F.APPROACH + .5); f.zl = this.z; f.e = v0 * 1.5;
+      const z0 = this.z, t0 = this.t, from = this.rows.length, end = z0 + v0 * F.LONG, last = this.lastTpl, out = [], power = this.pu && this.rngP.chance(.7);
+      for (const s of [-1, 1]) {
+        const m = s < 0 ? mL : mR, c0 = this.coins.n, T = r.shuffle(m.seq.filter(q => q.t === 'S' && q.f !== 'fork')); this.z = z0; this.t = t0; this.ready = [t0, t0, t0]; this.lane = 1 + s; this.laneReady = t0; this.lastTpl = last; this.br = s; this.big = true; this.world = m.w; this.boost = 0;
+        this.rest(1); let k = 0; do { const q = T[k % T.length]; this.task(q.f, [Math.min(q.fa[0] || 3, 3)]); this.rest(.3); if (this.z < end) this.pattern(); } while (++k < 20 && this.z < end);
+        this.ready = [this.t, this.t, this.t]; this.laneReady = this.t; this.rest(.35);
+        for (let i = c0; i < this.coins.n; i++) { const c = this.coins.a[i]; if (c.y < 1.2 && !(this.maskAt(c.z, s) & 1 << Math.round(c.x / LW) + 1)) c.dead = true; }
+        if (power) this.prize(from, z0 + (this.z - z0) * .4, s); for (const u of [.25, .7]) this.prize(from, z0 + (this.z - z0) * u, s, true); out.push({ z: this.z, t: this.t, lane: this.lane });
+      }
+      const z1 = Math.max(out[0].z, out[1].z); for (const [k, s] of [[0, -1], [1, 1]]) { this.br = s; const n = Math.floor((z1 - out[k].z - 3) / 1.6); if (n > 2) this.line(N.laneX(out[k].lane), Math.min(n, 12), out[k].z + 3); }
+      this.br = 0; this.big = false; this.world = w0; this.z = z1 + this.speedAt(z1) * 1.5; this.t = Math.max(out[0].t, out[1].t) + 1.5; this.ready = [this.t, this.t, this.t]; this.lane = 1; this.laneReady = this.t; f.z1 = this.z;
+      const mine = this.rows.splice(from).sort((a, b) => a.z - b.z); for (const q of mine) this.rows.push(q); this.forks.push(f); return f;
+    }
     /* Nagrada na grani: u bezbednoj traci između dva reda, nikad nad rupom ni u prepreci */
     prize(from, z0, br, gem) {
       const R = this.rows.slice(from).filter(r => r.br === br), put = (x, z) => (gem ? this.item('gem', x, 1, z) : this.power(x, z)), free = (z, l) => { for (let q = z - 2; q <= z + 2; q += 1) if (!(this.maskAt(q, br) & 1 << l)) return false; for (let i = 0; i < this.obs.n; i++) { const o = this.obs.a[i]; if (o.br === br && Math.abs(o.x - N.laneX(l)) < 1.6 && o.z < z + 3 && o.z + o.len > z - 3) return false; } return true; };
@@ -280,7 +311,7 @@
     zoneAt(k, z) { for (const q of this.zones) if (q.k === k && z >= q.z0 && z < q.z1) return q; return null; }
 
     genSeg(d) {
-      const seg = Object.assign({ z0: this.z, z1: 0, mul: 1 }, d), v0 = this.speedAt(this.z); seg.desc = d; this.cur = seg; this.segs.push(seg); this.boost = 0; let sh = null; const pz = this.z;
+      const seg = Object.assign({ z0: this.z, z1: 0, mul: 1 }, d), v0 = this.speedAt(this.z); seg.desc = d; this.cur = seg; this.segs.push(seg); this.boost = 0; let sh = null, pz = this.z;
       const until = (sec, f) => { const end = this.t + sec; let guard = 0; while (this.t < end && guard++ < 200) f(); };
       const beam = (lanes, gap, item) => { const v = this.speedAt(this.z), c = [null, null, null]; lanes.forEach(l => { c[l] = { t: 'beam', len: v * .42, v }; }); this.row(c, gap, { bare: !item, item }); };
       switch (d.k) {
@@ -301,11 +332,15 @@
         case 'gate': { // prelaz u novu mapu: portal, tunel, lift, vazdušni hodnik ili mehanička kapija
           const m = N.mapById(d.map), tr = m.tr, v = v0; this.zones.push({ k: 'end', z0: this.z + v * .5, z1: this.z + v * .5 + 2, map: this.map }); this.rest(tr === 'gateway' ? 2 : 1.7); seg.z0 = this.z; seg.tr = tr; this.gates.push({ z: this.z, world: m.w, map: m, tr }); this.world = m.w; this.map = m;
           if (tr === 'tunnel') this.zones.push({ k: 'tunnel', z0: this.z - v * 1.3, z1: this.z + v * 1.2, map: m, warp: this.z });
-          if (tr === 'corridor') { this.zones.push({ k: 'fly', z0: this.z - v * .9, z1: this.z + v * 1.15, map: m }); this.hole(this.z - v * .85, this.z + v * 1.1, 7); for (let i = -4; i < 6; i++) this.coin(Math.sin(i * .7) * LW, 3.2, this.z + i * 2.6); } else this.line(N.laneX(this.lane), 6, this.z + 3);
+          if (tr === 'corridor') { this.zones.push({ k: 'fly', z0: this.z - v * .9, z1: this.z + v * 1.15, map: m }); this.hole(this.z - v * .85, this.z + v * 1.1, 7); for (let i = -4; i < 6; i++) this.coin(N.sin(i * .7) * LW, 3.2, this.z + i * 2.6); } else this.line(N.laneX(this.lane), 6, this.z + 3);
           this.rest(2.3); this.zones.push({ k: 'arch', z0: this.z - v * .5, z1: this.z - v * .5 + 2, map: m }); if (tr === 'lift') sh = this.shape('lift', [.85], 1); break;
         }
+        case 'grand': { // razdvajanje, dve duge putanje, pa zajednička kapija u sledeći svet
+          const f = this.grand(d), m = f.to, v = v0; this.path.extend(pz, f.zl, this.shape('straight', [], 1)); this.path.split(f.zl, f.z1); pz = f.z1; seg.fork = f; seg.z0 = f.z1; seg.tr = 'portal';
+          this.gates.push({ z: f.z1, world: m.w, map: m, tr: 'portal' }); this.world = m.w; this.map = m; this.line(0, 6, this.z + 4); this.rest(2.6); this.zones.push({ k: 'arch', z0: this.z - v * .5, z1: this.z - v * .5 + 2, map: m }); break;
+        }
         case 'event': {
-          const e = N.EVENTS[d.ev]; this.rest(1);
+          const e = { sec: N.EVENTS[d.ev].sec * (d.part || 1) }; this.rest(1);
           if (d.ev === 'frenzy') this.formation(e.sec);
           else if (d.ev === 'extreme') { seg.mul = this.mul = 1.25; until(e.sec, () => this.pattern(1.05)); this.mul = 1; this.rest(1); }
           else if (d.ev === 'laser') until(e.sec, () => { const g = N.lerp(1.15, .72, this.diffAt(this.z)), q = this.rng.int(0, 3); const f = t => ({ t }); if (q === 0) this.row([f('laserLow'), f('laserLow'), f('laserLow')], g); else if (q === 1) this.row([f('laserHigh'), f('laserHigh'), f('laserHigh')], g); else if (q === 2) this.row(this.perm([f('grid'), f('grid'), null]), g); else this.row(this.perm([f('grid'), f('laserLow'), f('laserHigh')]), g); });
@@ -315,8 +350,8 @@
         }
         case 'boss': {
           const B = N.BOSSES[d.boss], v = v0; let i = 0; this.rest(2.6); // ulazak
-          until(38, () => {
-            const D = N.clamp(this.diffAt(this.z) + d.round * .03, 0, 1), g = N.lerp(1.4, .82, D), a = B.atk[i % B.atk.length], item = i % 3 === 1 ? 'core' : ''; i++;
+          until(d.sec || 38, () => {
+            const D = N.clamp(this.diffAt(this.z) + d.round * .03, 0, 1), g = N.lerp(1.4, .82, D), a = B.atk[i % B.atk.length], item = (d.sec ? i % 2 === 1 : i % 3 === 1) ? 'core' : ''; i++;
             const r0 = this.speedAt(this.z) * 1.9, P = t => ({ t, r0 }), o = { item, bare: !item };
             if (a === 'beam') beam([this.rng.int(0, 2)], g, item); else if (a === 'beam2') beam(this.perm([0, 1, 2]).slice(0, 2), g, item);
             else if (a === 'orb') this.row(this.perm([P('orb'), null, null]), g, o); else if (a === 'orb2') this.row(this.perm([P('orb'), P('orb'), null]), g, o);

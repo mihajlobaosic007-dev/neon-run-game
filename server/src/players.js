@@ -7,8 +7,8 @@ const CAP = 2500; // novčića iz mečeva dnevno
 const nameKey = n => N.cleanName(n).toLocaleLowerCase('sr');
 const dayK = t => String(N.utcDay(t)), weekK = t => String(N.utcWeek(t));
 
-module.exports = function players(store, log) {
-  const P = {}, path = u => 'mp/players/' + u, rt0 = () => ({ r: R.START, n: 0, pk: R.START, w: 0, l: 0 });
+module.exports = function players(store, log, names = require('./names')(store, log), boards = null) {
+  const P = { names }, path = u => 'mp/players/' + u, rt0 = () => ({ r: R.START, n: 0, pk: R.START, w: 0, l: 0 });
   /* Firebase izbacuje prazna polja, pa se zapis uvek dopuni */
   const norm = (p, t) => {
     p = p || {}; p.rt = p.rt || { s: M.season(t) }; for (const k of ['race', 'arena']) p.rt[k] = Object.assign(rt0(), p.rt[k]); p.st = Object.assign({ m: 0, w: 0, l: 0, d: 0, best: 0, coopT: 0, coopS: 0, race: 0, arena: 0, coop: 0, raceW: 0, arenaW: 0, fast: 0 }, p.st); p.w = Object.assign({ e: 0, x: 0 }, p.w); p.done = p.done || {}; p.past = p.past || {}; p.news = p.news || []; p.qh = p.qh || []; p.xt = p.xt || 0;
@@ -26,16 +26,24 @@ module.exports = function players(store, log) {
   /* Prijava: napravi profil ako ga nema, osveži ime i izgled */
   P.enter = async (uid, o) => {
     let cur = await store.get(path(uid)), pid = cur && cur.pid; while (!pid) { const c = 'N' + rnd(7); if ((await store.tx('mp/codes/' + c, v => (v === null ? uid : v === uid ? v : undefined))).ok) pid = c; }
-    const name = N.cleanName(o.name) || 'Trkač', skin = N.SKINS.some(s => s.id === o.skin) ? o.skin : 'classic', t = Date.now(), r = await store.tx(path(uid), v => { const p = norm(v, t); p.pid = p.pid || pid; p.name = name; p.skin = skin; p.created = p.created || t; p.seen = t; p.level = P.level(p); return p; });
+    const old = names.OLD.test(o.old || '') ? o.old : null, want = N.cleanName(o.name), c = cur || {}, got = { k: c.nk || '', n: c.nk || c.nd ? c.name : '', nn: c.nn || 0, nd: c.nk ? null : c.nd || null }; let err = '';
+    /* Ime koje je server već potvrdio je glavno. Novo se traži samo prvi put ili kad ga je igrač sam promenio (`ren`). */
+    if (want && (!got.k || o.ren) && !(got.nd && names.key(want) === names.key(got.n))) { try { const q = await names.take(uid, want, { old, have: got.nn }); Object.assign(got, { k: q.k, n: q.n, nd: null, nn: got.nn + (q.fresh ? 1 : 0) }); } catch (e) { if (!(e instanceof Fail)) throw e; err = e.code; const k = names.key(want); if (k && !got.k && (await store.get('mp/unamedup/' + uid + '/' + k))) { Object.assign(got, { n: want, nd: 1 }); err = ''; } } } // ime koje je bilo duplo pre ove verzije ostaje igraču
+    const name = got.n || names.guest(pid), skin = N.SKINS.some(s => s.id === o.skin) ? o.skin : 'classic', t = Date.now(), r = await store.tx(path(uid), v => { const p = norm(v, t); p.pid = p.pid || pid; p.name = name; p.nk = got.k || null; p.nd = got.nd; p.nn = got.nn; p.skin = skin; p.created = p.created || t; p.seen = t; p.level = P.level(p); return p; });
     const a = cur && cur.name ? nameKey(cur.name) : '', b = nameKey(name); if (a !== b || !cur) await store.update(Object.assign(a && a !== b ? { [`mp/names/${a}/${uid}`]: null } : {}, { [`mp/names/${b}/${uid}`]: r.val.pid }));
-    return norm(r.val, t);
+    if (cur && cur.name !== name && boards) await boards.rename(uid, name); return Object.assign(norm(r.val, t), { nameErr: err });
+  };
+  /* Promena imena: prvo rezervacija (transakcija), pa tek onda profil i liste */
+  P.setName = async (uid, want, old) => {
+    const c = await store.get(path(uid)); if (!c) throw new Fail('hello'); const q = await names.take(uid, want, { old: names.OLD.test(old || '') ? old : null, have: c.nn || 0 }), t = Date.now(), r = await store.tx(path(uid), v => { if (!v) return v; const p = norm(v, t); p.name = q.n; p.nk = q.k; p.nd = null; if (q.fresh) p.nn = (p.nn || 0) + 1; return p; });
+    const a = nameKey(c.name || ''), b = nameKey(q.n); await store.update(Object.assign(a && a !== b ? { [`mp/names/${a}/${uid}`]: null } : {}, { [`mp/names/${b}/${uid}`]: c.pid })); if (boards) await boards.rename(uid, q.n); const up = {}; await Promise.all(Object.values(P.BOARDS).map(async f => { const k = 'mp/lb/' + f() + '/' + uid, v = await store.get(k); if (v && v.n !== q.n) up[k + '/n'] = q.n; })); if (Object.keys(up).length) await store.update(up); return norm(r.val, t);
   };
   P.uidOf = async pid => { const u = await store.get('mp/codes/' + pid); if (!u) throw new Fail('noplayer'); return u; };
   P.find = async q => { const l = []; if (/^N[2-9A-Z]{7}$/i.test(q)) { const u = await store.get('mp/codes/' + q.toUpperCase()); if (u) l.push(u); } const k = nameKey(q); if (k) l.push(...Object.keys((await store.get('mp/names/' + k)) || {})); return [...new Set(l)].slice(0, 12); };
   const brief = r => { const t = M.tier(r.r); return { r: r.r, n: r.n, pk: r.pk, w: r.w, l: r.l, t }; };
   P.pub = p => ({ pid: p.pid, name: p.name, skin: p.skin, level: P.level(p), race: brief(p.rt.race), arena: brief(p.rt.arena), m: p.st.m, w: p.st.w, l: p.st.l, d: p.st.d, best: p.st.best });
   P.quests = p => { const v = (kind, q, key) => M.quests(kind, key).map(d => { const g = Math.min(d.n, Math.floor(q.v[d.id] || 0)); return { id: d.id, icon: d.icon, text: d.text, n: d.n, g, coins: d.coins, xp: d.xp, done: g >= d.n, claimed: !!q.c[d.id] }; }); return { d: v('day', p.q.d, p.q.d.k), w: v('week', p.q.w, p.q.w.k) }; };
-  P.self = p => Object.assign(P.pub(p), { season: p.rt.s, st: p.st, quests: P.quests(p), qh: p.qh.slice(-12), news: p.news, past: p.past, wallet: p.w, pts: { d: p.pt.d.v, w: p.pt.w.v } });
+  P.self = p => Object.assign(P.pub(p), { named: !!(p.nk || p.nd), dup: !!p.nd, season: p.rt.s, st: p.st, quests: P.quests(p), qh: p.qh.slice(-12), news: p.news, past: p.past, wallet: p.w, pts: { d: p.pt.d.v, w: p.pt.w.v } });
 
   /* Preuzimanje nagrade: drugi zahtev za istu misiju ne prolazi */
   P.claim = async (uid, kind, id) => {
@@ -67,7 +75,7 @@ module.exports = function players(store, log) {
         out = { coins: coins + lv.coins, xp, level: lv, dr: dr[i], r: [old, T.r], tier: [M.tier(old), M.tier(T.r)], win, draw, left, quests: done, ranked, why: m.why || '' }; return p;
       });
       const p = norm(r.val, now); out.me = P.self(p); if (!r.ok) return out;
-      const row = v => ({ n: p.name, p: p.pid, s: p.skin, v }), up = {}; if (p.pt.d.v) up[`mp/lb/day/${p.pt.d.k}/${q.uid}`] = row(p.pt.d.v); if (p.pt.w.v) up[`mp/lb/week/${p.pt.w.k}/${q.uid}`] = row(p.pt.w.v); if (ranked) up[`mp/lb/${key}/${p.rt.s}/${q.uid}`] = row(p.rt[key].r); if (p.st.raceW) up[`mp/lb/wins/all/${q.uid}`] = row(p.st.raceW); if (coop && !left && p.st.coopS) up[`mp/lb/coop/all/${q.uid}`] = row(p.st.coopS); if (Object.keys(up).length) await store.update(up);
+      const row = v => ({ n: p.name || 'Trkač', p: p.pid || '', s: p.skin || 'classic', v }), up = {}; if (p.pt.d.v) up[`mp/lb/day/${p.pt.d.k}/${q.uid}`] = row(p.pt.d.v); if (p.pt.w.v) up[`mp/lb/week/${p.pt.w.k}/${q.uid}`] = row(p.pt.w.v); if (ranked) up[`mp/lb/${key}/${p.rt.s}/${q.uid}`] = row(p.rt[key].r); if (p.st.raceW) up[`mp/lb/wins/all/${q.uid}`] = row(p.st.raceW); if (coop && !left && p.st.coopS) up[`mp/lb/coop/all/${q.uid}`] = row(p.st.coopS); if (Object.keys(up).length) await store.update(up);
       await store.tx('mp/hist/' + q.uid, v => ({ l: [{ id: m.id, t: now, mode: m.mode, map: m.map || '', res: left ? 'x' : coop ? 'c' : win ? 'w' : draw ? 'd' : 'l', pl: q.place, of: L.length, s: q.score, dr: dr[i], ms: m.ms, vs: L.filter(z => z.uid !== q.uid).map(z => z.name) }, ...((v && v.l) || []).filter(h => h.id !== m.id)].slice(0, 30) }));
       return out;
     }));

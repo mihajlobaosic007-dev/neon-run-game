@@ -15,18 +15,18 @@
       aegis: D('Zaštitni mehur', 'MEHUR', 'aegis', '#ffb02e', 117, 5, { desc: 'Odbija munju, mine, led i glitch 5 s' }),
       glitch: D('Glitch', 'GLITCH', 'glitch', '#d14bff', 118, 4, { aim: true, desc: 'Protivniku titra slika 4 s' }),
       swap: D('Zamena mesta', 'ZAMENA', 'swap', '#8f7bff', 119, 0, { aim: true, desc: 'Menjaš mesto sa prvim ispred' }),
-      rewind: D('Premotavanje', 'NAZAD 3 s', 'rewind', '#4dffc3', 120, .7, { desc: 'Vraća te tamo gde si bio pre 3 s' })
+      rewind: D('Rewind', 'REWIND', 'rewind', '#4dffc3', 120, .95, { passive: true, desc: 'Druga šansa: kad izgubiš, sam te vrati nekoliko sekundi unazad' })
     },
     GREEN: '#4dff6a', RED: '#ff3b3b',
     /* Šta se gde pojavljuje. U Zajedno nema napada: saigrač nikad nije meta. */
-    POOL: (() => { const solo = { teleport: 3, god: 2.4, rewind: 2 }, duel = { teleport: 2.4, aegis: 2.4, rewind: 1.4, bolt: 2, mine: 2.2, ice: 1.7, glitch: 1.6, swap: 1 }; return { classic: solo, daily: solo, course: solo, boss: solo, time: solo, coin: solo, coop: solo, race: duel, arena: duel }; })(),
+    POOL: (() => { const base = { teleport: 3, god: 2.4 }, solo = Object.assign({ rewind: .34 }, base), duel = { teleport: 2.4, aegis: 2.4, bolt: 2, mine: 2.2, ice: 1.7, glitch: 1.6, swap: 1 }; return { classic: solo, daily: solo, boss: solo, coop: solo, course: base, time: base, coin: base, race: duel, arena: Object.assign({ rewind: .5 }, duel) }; })(), // Rewind postoji samo tamo gde se trka stvarno gubi
     EVERY: [11, 16],       // na koliko redova prepreka se pojavi jedna moć
     ROUTE: [.35, 1],       // verovatnoća moći na lakšoj i težoj grani račvanja
     KEEP: { sp: 125, mp: 165 }, // koliko metara iza trkača staza još postoji (premotavanje, zamena)
     SWAP_MAX: 150, AIM_MAX: 260,
     FLY: { bolt: .55, ice: .75, glitch: .4 }, // s leta do mete: vreme da se digne mehur
     STUN: { bolt: 1, ice: 1.5, mine: 1.5 }, SLOW: 3, SLOW_K: .55, CTL: 2, // CTL: s posle oporavka bez novog zaustavljanja
-    MINE_T: 8, OFFER: 2.8, HIST: 6, BACK: 60, MAXH: 84, // istorija: na 6 koraka, 60 zapisa = 3 s
+    SPARE: 250, MINE_T: 8, OFFER: 2.8, HIST: 6, BACK: 60, MAXH: 84, // istorija: na 6 koraka, 60 zapisa = 3 s
     has: m => !!U.POOL[m],
     /* Izbor moći pri pravljenju staze: nikad ista kao poslednje dve */
     pick(rng, mode, last) { const P = U.POOL[mode], ids = Object.keys(P).filter(k => !last.includes(k)), id = rng.weighted(ids, k => P[k]); last.push(id); if (last.length > (Object.keys(P).length > 4 ? 2 : 1)) last.shift(); return id; },
@@ -35,12 +35,13 @@
 
   U.reset = g => {
     g.inv = [null, null]; g.offer = null; g.stun = 0; g.stunK = ''; g.ctl = 0; g.god = 0; g.aegis = 0; g.glitch = 0; g.slowT = 0; g.inc = []; g.mines = []; g.mineN = 0; g.rw = null; g.hold2 = 0;
-    g.fork = null; g.br = 0; g.choice = 0; if (!g.hist) g.hist = Array.from({ length: U.MAXH }, () => ({ d: 0, l: 1, br: 0, y: 0, vy: 0, air: false, slide: 0, sp: 0 })); g.hN = 0; g.hI = 0; g.hT = 0;
+    g.fork = null; g.br = 0; g.choice = 0; if (!g.hist) g.hist = Array.from({ length: U.MAXH }, () => ({ d: 0, l: 1, br: 0, y: 0, vy: 0, air: false, slide: 0, sp: 0, s: 0, m: 1, c: 0, t: 0, e: 0, pow: {} })); g.charge = false; g.hN = 0; g.hI = 0; g.hT = 0;
   };
   const clearHist = U.clearHist = g => { g.hN = 0; g.hI = 0; g.hT = 0; };
 
   /* ── Sakupljanje ── */
   U.collect = (g, it) => {
+    if (it.id === 'rewind') { g.run.pu++; if (g.charge) { g.run.score += U.SPARE; N.emit('rwSpare', U.SPARE, it); } else { g.charge = true; N.emit('rwGet', it); } return; } // ne zauzima mesto za moći: čeka dok ne zatreba
     const s = { id: it.id, red: !!it.red, pend: 0 }, i = g.inv.indexOf(null); g.run.pu++;
     if (i >= 0) { g.inv[i] = s; N.emit('puGet', s, i, it); return; }
     s.t = U.OFFER; g.offer = s; N.emit('puFull', s, it); // oba mesta puna: igrač sam bira da li menja; ako ne pipne ništa, ostaje kako je bilo
@@ -54,7 +55,7 @@
   U.use = (g, i) => {
     const s = g.inv[i]; if (!s || s.pend) return; const d = U.DEF[s.id]; let ok = true;
     if (d.aim) { if (!g.mp) return; s.pend = 1; N.emit('puAsk', s, i); return; } // mesto je zaključano dok server ne odgovori
-    if (s.id === 'teleport') ok = teleport(g); else if (s.id === 'rewind') ok = startRewind(g);
+    if (s.id === 'teleport') ok = teleport(g);
     else if (s.id === 'god') { if (g.god > 0) ok = false; else g.god = d.dur; } else if (s.id === 'aegis') { if (g.aegis > 0) ok = false; else g.aegis = d.dur; }
     if (!ok) { N.emit('puNo', s, i, 'now'); return; }
     spent(g, s, i);
@@ -99,15 +100,22 @@
 
   /* ── Premotavanje ── */
   const hAt = (g, k) => g.hist[(g.hI - 1 - k + U.MAXH * 2) % U.MAXH]; // k = koliko zapisa unazad
-  function startRewind(g) {
-    if (g.hN < 20) return false; const top = Math.min(U.BACK, g.hN - 1), okAt = k => { const e = hAt(g, k); return e.d < g.dist && U.safe(g, e.d, e.l, e.br) ? e : null; }; let e = null;
-    for (let k = top; k < g.hN && !e; k++) e = okAt(k); for (let k = top - 1; k > 12 && !e; k--) e = okAt(k); if (!e) return false;
-    g.rw = { t: 0, dur: U.DEF.rewind.dur, d0: g.dist, x0: g.p.x, y0: g.p.y, e: Object.assign({}, e) }; g.p.slide = 0; N.emit('puRewind', g.dist - e.d); return true;
+  /* Rewind: troši se tačno jednom, na početku povratka. Vraća mesto, brzinu, skok, combo, energiju i pojačanja sa tog mesta;
+     poeni za put koji se ponovo prelazi oduzimaju se, pa niko ne može da zaradi istu deonicu dvaput. */
+  U.spend = g => { if (!g.charge) return false; g.charge = false; g.run.rewinds++; N.emit('rwFire'); return true; };
+  U.second = (g, lost) => {
+    if (!U.spend(g)) return false; const e = find(g) || (q => ({ d: q.z, l: q.l, br: q.br, y: 0, vy: 0, air: false, sp: g.speed * .8, s: g.runS, f: g.far, m: 1, c: 0, t: 0, e: g.energy, pow: {} }))(settle(g, Math.max(4, g.dist - 18), g.p.lane, g.br));
+    g.rw = { t: 0, dur: U.DEF.rewind.dur, d0: g.dist, x0: g.p.x, y0: g.p.y, e: Object.assign({}, e, { pow: Object.assign({}, e.pow), m: Math.min(e.m, lost || 8) }) }; g.p.slide = 0; g.p.fall = 0; g.dashT = 0; g.inc.length = 0; g.stun = 0; g.stunK = ''; g.slowT = 0; g.hitstop = .09; N.emit('puRewind', g.dist - e.d); return true;
+  };
+  function find(g) {
+    if (g.hN < 8) return null; const top = Math.min(U.BACK, g.hN - 1), okAt = k => { const e = hAt(g, k); return e.d < g.dist && U.safe(g, e.d, e.l, e.br) ? e : null; }; let e = null;
+    for (let k = top; k < g.hN && !e; k++) e = okAt(k); for (let k = top - 1; k > 5 && !e; k--) e = okAt(k); return e;
   }
   U.rewinding = (g, dt) => {
     const R = g.rw, p = g.p, e = R.e; R.t += dt; g.time += dt; g.run.time += dt; const k = N.ease(N.clamp(R.t / R.dur, 0, 1));
     if (R.t < R.dur) { g.dist = N.lerp(R.d0, e.d, k); p.x = N.lerp(R.x0, N.laneX(e.l), k); p.y = N.lerp(R.y0, e.y, k); const f = g.track.forkAt(g.dist); if (!f || g.dist < f.zl) g.br = 0; else if (!g.br) g.br = e.br || f.def; return; }
-    g.dist = R.d0; g.rw = null; U.place(g, e.d, e.l, e.br); p.y = p.py = e.y; p.vy = e.vy; p.air = e.air; p.slide = 0; p.fall = 0; p.jumpBuf = p.slideBuf = 0; g.speed = e.sp; g.grace = Math.max(g.grace, 1.1); clearHist(g); N.emit('puRewindEnd');
+    g.dist = R.d0; g.rw = null; U.place(g, e.d, e.l, e.br); p.y = p.py = e.y; p.vy = e.vy; p.air = e.air; p.slide = 0; p.fall = 0; p.jumpBuf = p.slideBuf = 0; g.speed = e.sp; g.far = Math.min(g.far, Math.max(e.d, e.f || 0)); g.run.score -= Math.max(0, g.runS - e.s); g.runS = Math.min(g.runS, e.s); g.mult = e.m; g.chain = Math.max(e.m > 1 ? N.COMBO_STEPS[e.m - 1] : 0, e.c); g.comboT = e.m > 1 ? Math.max(.6, e.t) : e.t; g.energy = Math.max(g.energy, e.e); for (const q in e.pow) if (e.pow[q] > g.pow[q]) g.pow[q] = e.pow[q];
+    g.grace = Math.max(g.grace, 2.2); clearHist(g); N.emit('puRewindEnd');
   };
 
   /* ── Mina: staje se samo na prazno, vidljivo mesto sa kog se može skloniti ── */
@@ -158,6 +166,6 @@
       } else if (gone) N.emit('puMineEnd', m);
       if (gone) g.mines.splice(i--, 1);
     }
-    if (++g.hT >= U.HIST) { g.hT = 0; const e = g.hist[g.hI]; e.d = g.dist; e.l = p.lane; e.br = g.br; e.y = p.y; e.vy = p.vy; e.air = p.air; e.slide = p.slide; e.sp = g.speed; g.hI = (g.hI + 1) % U.MAXH; g.hN = Math.min(U.MAXH, g.hN + 1); }
+    if (++g.hT >= U.HIST) { g.hT = 0; const e = g.hist[g.hI]; e.d = g.dist; e.l = p.lane; e.br = g.br; e.y = p.y; e.vy = p.vy; e.air = p.air; e.slide = p.slide; e.sp = g.speed; e.s = g.runS; e.f = g.far; e.m = g.mult; e.c = g.chain; e.t = g.comboT; e.e = g.energy; for (const q in g.pow) e.pow[q] = g.pow[q]; g.hI = (g.hI + 1) % U.MAXH; g.hN = Math.min(U.MAXH, g.hN + 1); }
   };
 })(window.NR);

@@ -2,7 +2,7 @@
 'use strict';
 (function (N) {
   const R = N.R = {};
-  let gl, cv, prog = {}, meshes = {}, hdr = false, atlas, rt = {}, W = 0, H = 0;
+  let ptex, pcur = null, gl, cv, prog = {}, meshes = {}, hdr = false, atlas, rt = {}, W = 0, H = 0;
   const FL = 20; // broj float-ova po instanci
 
   R.QUALITY = {
@@ -121,6 +121,7 @@
     at(119, () => { path([[-40, -16], [34, -16]], false); path([[18, -34], [38, -16], [18, 2]], false); path([[40, 20], [-34, 20]], false); path([[-18, 2], [-38, 20], [-18, 38]], false); });
     at(120, () => { path([[-2, -30], [-40, 0], [-2, 30]], true, true); path([[40, -30], [2, 0], [40, 30]], true, true); });
     at(121, () => text('L', '900 104px Arial')); at(122, () => text('D', '900 104px Arial'));
+    ptex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ptex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, NN, 9); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); pcur = null;
     atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
 
@@ -160,7 +161,8 @@
   R.off = 0; // grana na koju se trenutno crta: −512, 0 ili +512
   R.bend = (x, y, z, o, sg = 0) => { // isto što i bend() u šejderu
     const P = R.path, a = P.a, u = (z - P.z0) / 4, c = N.clamp(u, 1, NN - 2), k = Math.min(Math.floor(c + .5), NN - 2), f = c - k + .5, w = [.5 * (1 - f) * (1 - f), .5 + f - f * f, .5 * f * f], q = o.q || (o.q = new Float32Array(12)); q.fill(0);
-    for (let j = 0; j < 3; j++) for (let v = 0; v < 3; v++) for (let i = 0; i < 4; i++) q[v * 4 + i] += a[(v * NN + k - 1 + j) * 4 + i] * w[j];
+    const m = P.two ? Math.min(1, Math.abs(sg)) : 0; // kamera dok prelazi na granu: mešavina ose i te grane
+    for (const [t, g] of m ? [[3, 1 - m], [sg < 0 ? 0 : 6, m]] : [[3, 1]]) if (g) for (let j = 0; j < 3; j++) for (let v = 0; v < 3; v++) for (let i = 0; i < 4; i++) q[v * 4 + i] += a[((t + v) * NN + k - 1 + j) * 4 + i] * w[j] * g;
     let l = Math.hypot(q[4], q[5], q[6]) || 1; const X = o.X, Y = o.Y; X[0] = q[4] / l; X[1] = q[5] / l; X[2] = q[6] / l; l = Math.hypot(q[8], q[9], q[10]) || 1; Y[0] = q[8] / l; Y[1] = q[9] / l; Y[2] = q[10] / l;
     const px = x + sg * q[3], py = y + sg * q[7], pz = (u - c) * 4, Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]];
     for (let i = 0; i < 3; i++) o.p[i] = q[i] + X[i] * px + Y[i] * py + Z[i] * pz; return o;
@@ -195,6 +197,8 @@
   };
   // već spremljen niz instanci (delovi okoline) pomeren po z; u oštroj krivini (k) izostavlja ono što bi upalo u centar kruga
   R.copy = (set, mesh, src, n, dz, k = 0) => { const b = set[mesh]; b.room(n); let o = b.n * FL; const f = b.f; if (Math.abs(k) < .009) { f.set(n * FL === src.length ? src : src.subarray(0, n * FL), o); for (let i = 0; i < n; i++) f[o + i * FL + 11] += dz; b.n += n; return; } for (let i = 0; i < n; i++) { const j = i * FL; if (src[j + 3] * k > .62) continue; for (let q = 0; q < FL; q++) f[o + q] = src[j + q]; f[o + 11] += dz; o += FL; b.n++; } };
+  /* Okolina jedne strane velikog račvanja: ka drugoj strani (unutra) staje samo ono što ne zadire u nju. s: −1/+1, room: m do sredine procepa */
+  R.copyBr = (set, mesh, src, n, dz, k, s, room) => { const b = set[mesh]; b.room(n); let o = b.n * FL; const f = b.f; for (let i = 0; i < n; i++) { const j = i * FL, x = src[j + 3]; if (Math.abs(k) >= .009 && x * k > .62) continue; if (room < 60 && x * s - (Math.abs(src[j]) + Math.abs(src[j + 1]) + Math.abs(src[j + 2])) * .5 < -room) continue; for (let q = 0; q < FL; q++) f[o + q] = src[j + q]; f[o + 3] += s * 512; f[o + 11] += dz; o += FL; b.n++; } };
   R.FL = FL; R.mkSet = mkSet;
 
   /* Hijerarhija transformacija za likove i mašine */
@@ -214,7 +218,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, b.ib); if (b.cap < b.f.length) { b.cap = b.f.length; gl.bufferData(gl.ARRAY_BUFFER, b.cap * 4, gl.DYNAMIC_DRAW); } else gl.bufferData(gl.ARRAY_BUFFER, b.cap * 4, gl.DYNAMIC_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, b.f, 0, b.n * FL); } }
   function draw(set) { for (const k in set) { const b = set[k]; if (!b.n) continue; gl.bindVertexArray(b.vao); gl.drawElementsInstanced(gl.TRIANGLES, meshes[k].count, gl.UNSIGNED_SHORT, 0, b.n); } }
   const v3 = (u, a) => { if (u) gl.uniform3f(u, a[0], a[1], a[2]); };
-  function common(P, e, mir) { const u = P.u; gl.useProgram(P.p); if (u['uP[0]']) { gl.uniform4fv(u['uP[0]'], R.path.a); gl.uniform1f(u.uZ0, R.path.z0); } if (u.uUp) gl.uniform1f(u.uUp, 0); if (u.uCamB) gl.uniform1f(u.uCamB, cam.b); if (u.uGy) gl.uniform1f(u.uGy, e.gy === undefined ? -1e4 : e.gy); if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, VP); if (u.uMirror) gl.uniform1f(u.uMirror, mir); if (u.uCam) gl.uniform3f(u.uCam, cam.x, cam.y * (mir < 0 ? -1 : 1), cam.z); v3(u.uFog, e.fog); v3(u.uAmb, e.amb); v3(u.uGround, e.ground); v3(u.uLeft, e.left); v3(u.uRight, e.right); v3(u.uKey, e.key); v3(u.uWinA, e.winA); v3(u.uWinB, e.winB); if (u.uFogD) gl.uniform1f(u.uFogD, e.fogD); if (u.uT) gl.uniform1f(u.uT, e.t); if (u.uThumb) gl.uniform1f(u.uThumb, e.thumb || 0); if (u.uAtlas) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.uniform1i(u.uAtlas, 0); } }
+  function common(P, e, mir) { const u = P.u; gl.useProgram(P.p); if (u.uPt) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ptex); if (pcur !== R.path || R.path.dirty) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NN, 9, gl.RGBA, gl.FLOAT, R.path.a); pcur = R.path; R.path.dirty = false; } gl.uniform1i(u.uPt, 2); gl.uniform1f(u.uZ0, R.path.z0); gl.activeTexture(gl.TEXTURE0); } if (u.uUp) gl.uniform1f(u.uUp, 0); if (u.uCamB) gl.uniform1f(u.uCamB, cam.b); if (u.uGy) gl.uniform1f(u.uGy, e.gy === undefined ? -1e4 : e.gy); if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, VP); if (u.uMirror) gl.uniform1f(u.uMirror, mir); if (u.uCam) gl.uniform3f(u.uCam, cam.x, cam.y * (mir < 0 ? -1 : 1), cam.z); v3(u.uFog, e.fog); v3(u.uAmb, e.amb); v3(u.uGround, e.ground); v3(u.uLeft, e.left); v3(u.uRight, e.right); v3(u.uKey, e.key); v3(u.uWinA, e.winA); v3(u.uWinB, e.winB); if (u.uFogD) gl.uniform1f(u.uFogD, e.fogD); if (u.uT) gl.uniform1f(u.uT, e.t); if (u.uThumb) gl.uniform1f(u.uThumb, e.thumb || 0); if (u.uAtlas) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas); gl.uniform1i(u.uAtlas, 0); } }
   function scene(e, mir) {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(mir < 0 ? gl.CCW : gl.CW);
     gl.depthMask(true); gl.disable(gl.BLEND); common(prog.op, e, mir); draw(R.op); if (mir > 0 || R.q.mirror > 0 && R.q.det > 1) { gl.uniform1f(prog.op.u.uUp, 1); draw(R.sop); }

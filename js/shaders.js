@@ -11,14 +11,17 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i)
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 `;
   /* Grana račvanja je upisana u x: +512 desna, −512 leva, bez toga osa staze. Okolina (uUp=1) se sama razmiče u stranu.
-     Savijanje: ravna koordinata (x, y, put z) → mesto u prostoru po putanji staze (js/path.js) */
+     Savijanje: ravna koordinata (x, y, put z) → mesto u prostoru po putanji staze (js/path.js).
+     Putanja je u teksturi 60 × 9: po tri reda za levu granu, osu i desnu granu, jer kod velikog račvanja svaka grana ide svojim putem. */
   const BEND = `
-uniform vec4 uP[180]; uniform float uZ0,uUp;
+uniform highp sampler2D uPt; uniform float uZ0,uUp;
 float gS=0.; // razmak grana na ovom mestu
 vec3 bend(vec3 w,float z,float br){
-  float u=(z-uZ0)/4.,c=clamp(u,1.,58.),k=min(floor(c+.5),58.),f=c-k+.5; int i=int(k); vec3 q=vec3(.5*(1.-f)*(1.-f),.5+f-f*f,.5*f*f);
-  vec4 p=uP[i-1]*q.x+uP[i]*q.y+uP[i+1]*q.z,r=uP[i+59]*q.x+uP[i+60]*q.y+uP[i+61]*q.z,t=uP[i+119]*q.x+uP[i+120]*q.y+uP[i+121]*q.z;
-  float s=uUp<.5?br:sign(w.x)*smoothstep(0.,.9,abs(w.x)),cy=cos(t.w),sy=sin(t.w); vec3 X=vec3(cy,0.,-sy),Y=vec3(0.,1.,0.),Z=vec3(sy,0.,cy); float h=0.;
+  float u=(z-uZ0)/4.,c=clamp(u,1.,58.),k=min(floor(c+.5),58.),f=c-k+.5; int i=int(k),b=br==0.?3:br<0.?0:6; vec3 q=vec3(.5*(1.-f)*(1.-f),.5+f-f*f,.5*f*f);
+  
+#define PT(x,y) texelFetch(uPt,ivec2(x,y),0)
+  vec4 p=PT(i-1,b)*q.x+PT(i,b)*q.y+PT(i+1,b)*q.z,r=PT(i-1,b+1)*q.x+PT(i,b+1)*q.y+PT(i+1,b+1)*q.z,t=PT(i-1,b+2)*q.x+PT(i,b+2)*q.y+PT(i+1,b+2)*q.z;
+  float s=uUp<.5||br!=0.?br:sign(w.x)*smoothstep(0.,.9,abs(w.x)),cy=cos(t.w),sy=sin(t.w); vec3 X=vec3(cy,0.,-sy),Y=vec3(0.,1.,0.),Z=vec3(sy,0.,cy); float h=0.;
   if(uUp<.5){X=normalize(r.xyz);Y=normalize(t.xyz);Z=cross(X,Y);h=s*r.w;}
   gS=p.w; return p.xyz+X*(w.x+s*p.w)+Y*(w.y+h)+Z*((u-c)*4.+w.z-z);
 }
@@ -31,7 +34,7 @@ layout(location=3) in vec4 i0; layout(location=4) in vec4 i1; layout(location=5)
 uniform mat4 uVP; uniform float uMirror,uCamB;
 out vec3 v_w,v_l,v_ln,v_n; out vec2 v_uv; flat out vec4 v_par; out vec4 v_col; flat out vec3 v_s; out float v_h;
 void main(){
-  vec4 p=vec4(a_pos,1.); vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); float br=0.; if(uUp<.5&&abs(w.x)>256.){br=sign(w.x);w.x-=512.*br;}
+  vec4 p=vec4(a_pos,1.); vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); float br=0.; if(abs(w.x)>256.){br=sign(w.x);w.x-=512.*br;}
   vec3 c0=vec3(i0.x,i1.x,i2.x),c1=vec3(i0.y,i1.y,i2.y),c2=vec3(i0.z,i1.z,i2.z);
   vec3 s2=max(vec3(dot(c0,c0),dot(c1,c1),dot(c2,c2)),1e-9);
   vec3 n=a_nrm/s2; v_n=normalize(c0*n.x+c1*n.y+c2*n.z);
